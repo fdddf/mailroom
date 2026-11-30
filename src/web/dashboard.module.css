@@ -30,6 +30,11 @@
   cursor: pointer;
 }
 
+/* A row with a button beside its link. */
+.draftRow { border-bottom: 1px solid var(--mantine-color-default-border); }
+.draftRow:last-child { border-bottom: 0; }
+.draftRow .row { border-bottom: 0; }
+
 .who {
   font-weight: 600;
   font-size: var(--mantine-font-size-sm);

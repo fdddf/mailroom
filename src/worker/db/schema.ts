@@ -144,6 +144,45 @@ export const mail = sqliteTable(
   ],
 )
 
+// An email being written, in Compose (saved as it is typed) or through /mcp:
+// nothing in it has to be complete or valid yet. Either side can change and
+// send a draft, whoever wrote it (lib/drafts.ts); sending it removes it.
+export const draft = sqliteTable(
+  'draft',
+  {
+    // Made up by the editor, so saving again after a lost answer changes the
+    // same draft instead of adding another.
+    id: text('id').primaryKey(),
+    // Its sender's domain. Without one, it is listed for every domain.
+    domainId: integer('domain_id').references(() => domain.id, { onDelete: 'cascade' }),
+    // The mailbox it would be sent from.
+    fromAddr: text('from_addr').notNull().default(''),
+    // As typed, unlike in `mail`: possibly half an address.
+    toText: text('to_text').notNull().default(''),
+    ccText: text('cc_text').notNull().default(''),
+    subject: text('subject').notNull().default(''),
+    message: text('message').notNull().default(''),
+    format: text('format', { enum: BODY_FORMATS }).notNull().default('text'),
+    // The signature picked; its text is already in the message. This and the
+    // files are not foreign keys: deleting one must not get in the way of
+    // saving a draft that is open with it.
+    signatureId: integer('signature_id'),
+    files: text('files', { mode: 'json' }).$type<{ fileId: number; link: boolean }[]>().notNull().default(sql`'[]'`),
+    // One more with every save: what someone changes or sends must be what
+    // they have seen.
+    version: integer('version').notNull().default(1),
+    // Who saved it last: an id that each opened Compose makes up, or
+    // 'mcp:<app or key name>'.
+    editor: text('editor').notNull().default(''),
+    // Set while it is being sent, so that it is sent once.
+    sendingAt: text('sending_at'),
+    createdAt: text('created_at').notNull().default(now),
+    updatedAt: text('updated_at').notNull().default(now),
+  },
+  (t) => [index('draft_domain').on(t.domainId, t.updatedAt)],
+)
+export type Draft = typeof draft.$inferSelect
+
 // ---- Marketing: contacts, segments, broadcasts -------------------------------
 
 // People who asked for a domain's emails. The same person on two domains is
@@ -396,7 +435,7 @@ export const aiProvider = sqliteTable('ai_provider', {
 // ---- Integration: API keys and webhooks ---------------------------------------
 
 // What an API key may do through /v1 and /mcp (docs/api.md, docs/mcp.md).
-export const API_SCOPES = ['send', 'contacts', 'broadcasts'] as const
+export const API_SCOPES = ['send', 'drafts', 'contacts', 'broadcasts'] as const
 export type ApiScope = (typeof API_SCOPES)[number]
 
 // A key for /v1, good for one domain. It is looked up by its hash; a copy

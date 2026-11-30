@@ -64,6 +64,20 @@
       "when": 1794959495842,
       "tag": "20261117235135_big_vivisector",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796028326016,
+      "tag": "20261130084526_tearful_sage",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796029521364,
+      "tag": "20261130090521_dizzy_roughhouse",
+      "breakpoints": true
     }
   ]
 }

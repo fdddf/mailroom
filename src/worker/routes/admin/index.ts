@@ -22,6 +22,7 @@ import { emptyBody, validate } from '../../lib/validate'
 import { aiRoutes } from './ai'
 import { blockRuleRoutes } from './block-rules'
 import { domainRoutes } from './domains'
+import { draftRoutes } from './drafts'
 import { fileRoutes } from './files'
 import { formRoutes } from './forms'
 import { mailRoutes, sentRoutes } from './mail'
@@ -150,6 +151,7 @@ export const adminRoutes = new Hono<AppEnv>()
   .route('/domains', domainRoutes)
   .route('/mail', mailRoutes)
   .route('/sent', sentRoutes)
+  .route('/drafts', draftRoutes)
   .route('/mailboxes', mailboxRoutes)
   .route('/templates', templateRoutes)
   .route('/signatures', signatureRoutes)

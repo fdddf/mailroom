@@ -4,9 +4,14 @@ import { createContext, useContext, useEffect } from 'react'
 export type TabApi = {
   // A tab holding one item (an email, a broadcast…) rather than a section's list.
   solo: boolean
+  // In front, rather than mounted out of sight.
+  active: boolean
   // Open the item at `path` in a tab of its own; `background` leaves the current tab in front.
   openSolo: (path: string, background?: boolean) => void
   close: () => void
+  // Move a section's tab to another URL of that section, in place of the one it
+  // is at, without bringing it to the front.
+  replace: (at: string) => void
   setTitle: (title: string) => void
 }
 

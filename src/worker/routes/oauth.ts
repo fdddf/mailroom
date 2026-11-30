@@ -38,6 +38,7 @@ import { escapeHtml } from './public'
 const SCOPE_TEXT: Record<ApiScope, string> = {
   contacts: 'Manage contacts: add, list and unsubscribe them',
   send: 'Send single emails from this domain',
+  drafts: 'Read, write and delete drafts of single emails (and send them, if it may send)',
   broadcasts: 'Write broadcasts, and send them to your contacts',
 }
 

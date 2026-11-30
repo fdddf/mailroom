@@ -1,6 +1,6 @@
 # MCP server
 
-Mailroom is also a [Model Context Protocol](https://modelcontextprotocol.io) server, so an AI assistant on your computer can work with one of your domains: add contacts, write a broadcast, test it and send it, or send a single email.
+Mailroom is also a [Model Context Protocol](https://modelcontextprotocol.io) server, so an AI assistant on your computer can work with one of your domains: add contacts, write a broadcast, test it and send it, or send a single email, at once or from a draft.
 
 Address: your `PUBLIC_URL` followed by `/mcp/` and the domain, e.g. `https://mailroom.example.com/mcp/example.com` (Streamable HTTP, stateless). Each domain has its own address, shown on its page in the dashboard; with several domains, add one server or connector per domain. Plain `/mcp` works too, for whichever domain the key or connection is for, but apps such as claude.ai allow only one connector per URL, so use the domain's address there.
 
@@ -41,9 +41,13 @@ The same API keys as the [integration API](api.md), or an app's OAuth connection
 | *(any key)* | `get_domain` |
 | `contacts` | `list_segments`, `create_segment`, `delete_segment`, `add_contacts`, `remove_from_segment`, `list_contacts`, `get_contact`, `unsubscribe_contact`, `delete_contact` |
 | `send` | `send_email` |
+| `drafts` | `list_drafts`, `get_draft`, `create_draft`, `update_draft`, `delete_draft` |
+| `drafts` and `send` | `send_draft` |
 | `broadcasts` | `update_domain_footer`, `list_broadcasts`, `get_broadcast`, `list_broadcast_recipients`, `create_broadcast`, `update_broadcast`, `send_test_broadcast`, `send_broadcast`, `cancel_broadcast` |
 
-A key with only `contacts` lets an assistant manage the list without being able to send anything.
+A key with only `contacts` lets an assistant manage the list without being able to send anything; one with only `drafts`, write emails without sending them.
+
+Keys and connections made before `drafts` existed do not have it. Make a new key, or disconnect the app and connect it again.
 
 ## Tools
 
@@ -60,6 +64,12 @@ A key with only `contacts` lets an assistant manage the list without being able 
 | `unsubscribe_contact` | Broadcasts skip them from now on |
 | `delete_contact` | Forget them entirely, e.g. a test entry or a data deletion request. Their unsubscribe goes too, so prefer `unsubscribe_contact` for someone who opted out |
 | `send_email` | One email now, to at most 50 recipients who all see each other. Not for mailings |
+| `list_drafts` | Drafts of single emails, last changed first, whether written by an assistant or in the dashboard; optionally only those containing some text |
+| `get_draft` | One of them whole: its message, files and `version` |
+| `create_draft` | Save an email as a draft, complete or not; sends nothing. No signature is added |
+| `update_draft` | Change fields of a draft, or take files off it. The rest stays |
+| `delete_draft` | Delete a draft without sending it |
+| `send_draft` | Send a draft now, with its files. It is removed from the drafts and shows under **Sent** |
 | `update_domain_footer` | The line every broadcast ends with, before its Unsubscribe link (one line, at most 300 characters; empty for the default). The same setting as **Broadcast footer** on the domain's page, and it applies to every broadcast sent from then on |
 | `list_broadcasts`, `get_broadcast` | Status (`draft`, `queued`, `sending`, `sent`, `canceled`), progress, failures, and how many emails were delivered, bounced or complained about |
 | `list_broadcast_recipients` | Who it went to and what became of each email; filter by state, e.g. `bounced` |
@@ -70,6 +80,18 @@ A key with only `contacts` lets an assistant manage the list without being able 
 | `cancel_broadcast` | A queued broadcast goes back to draft; one going out stops |
 
 Contacts and broadcasts are the same ones the dashboard shows; anything the assistant does there can be checked, changed or stopped in **Contacts** and **Broadcasts**.
+
+## Drafts of single emails
+
+Writing and sending are separate, and neither needs the other:
+
+- **Send at once**: `send_email`, with no draft.
+- **Write, then send**: `create_draft`, changes with `update_draft` if needed, then `send_draft`.
+- **Written in the dashboard, sent by the assistant**: `list_drafts` finds it, `get_draft` reads it, `send_draft` sends it, files included. It works the other way round too: a draft an assistant wrote is under **Drafts**, to change and send there.
+
+Both sides work on the same drafts, so changes cannot overwrite each other and a draft is sent only once. `update_draft`, `send_draft` and `delete_draft` take the `version` the assistant has read and are refused if the draft has changed since, so what is sent is what it read. Compose shows a newer version when you have nothing unsaved; otherwise it asks whether to keep yours as a separate draft. It also refuses to send a draft that was changed, sent or deleted elsewhere.
+
+An assistant sees drafts whose sender is on its domain, and cannot add files. A draft with a file that was since deleted from the library is not sent until that file is taken off (`removeFiles`). These have nothing to do with drafts of broadcasts.
 
 ## Mailings: how sending to many people works
 

@@ -17,6 +17,7 @@ A key works for **one domain** and the permissions (scopes) it was given:
 | Scope | Allows |
 | --- | --- |
 | `send` | `POST /v1/send`, `GET /v1/mail/:id` |
+| `drafts` | Nothing in `/v1`: drafts of single emails through the [MCP server](mcp.md) |
 | `contacts` | the `/v1/contacts` endpoints |
 | `broadcasts` | Nothing in `/v1`: broadcasts through the [MCP server](mcp.md) |
 

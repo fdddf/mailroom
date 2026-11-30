@@ -1,6 +1,7 @@
 // /mcp — a Model Context Protocol server, so an AI assistant (Claude Code,
 // or any MCP client that can send a header) can work with one of our
-// domains: add contacts, write and send broadcasts, send an email.
+// domains: add contacts, write and send broadcasts, send an email, or write
+// one as a draft (the same drafts as in the dashboard) and send that.
 //
 // It takes the same API keys as /v1 (Authorization: Bearer mr_…), or an
 // OAuth access token from an app approved for a domain (routes/oauth.ts),
@@ -16,18 +17,21 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/cfworker-provider.js'
-import { and, asc, desc, eq, inArray, like, lt, sql, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, like, lt, or, sql, type SQL } from 'drizzle-orm'
 import { Hono, type Context } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { z } from 'zod'
-import { BODY_FORMATS, broadcast, broadcastRecipient, contact, contactSegment, domain, mailbox, segment, type ApiScope, type Broadcast, type Domain } from '../db/schema'
+import { BODY_FORMATS, broadcast, broadcastRecipient, contact, contactSegment, domain, mailbox, draft, segment, type ApiScope, type Broadcast, type Domain, type Draft } from '../db/schema'
 import type { AppEnv, Env } from '../env'
 import { RECIPIENT_STATES, cancelBroadcast, deliveryCounts, footerText, listRecipients, queueBroadcast, sendTestBroadcast, subscriberCount } from '../lib/broadcast'
+import { composeBody } from '../lib/compose'
 import { ensureSegments, importContacts, segmentNamesOf } from '../lib/contacts'
+import { MAX_DRAFT_MESSAGE, MAX_RECIPIENTS, deleteDraft, draftFiles, listDrafts, readyToSend, sendAsDraft, updateDraft, type Refusal } from '../lib/drafts'
+import { prepareFiles, publicBase } from '../lib/files'
 import { emailConfigured, resolveSender, sendMail } from '../lib/mailer'
 import { htmlToText, isEmail, parseAddressList } from '../lib/text'
 import { optionalFields } from '../lib/validate'
-import { getDb } from '../db'
+import { contains, getDb } from '../db'
 import { oauthGrant } from '../db/schema'
 import { mcpPathDomain, verifyAccessToken, wwwAuthenticate } from '../lib/oauth'
 import { API_KEY, findApiKey } from './v1'
@@ -49,7 +53,9 @@ Bulk email goes out as a broadcast, never as many send_email calls: a broadcast 
 2. create_broadcast for that segment: it is a draft and sends nothing.
 3. send_test_broadcast to check it in a real inbox, and show the user the draft.
 4. send_broadcast only once the user has approved this draft and the number of recipients.
-send_email is for a single message (at most 50 recipients, who all see each other).`
+send_email is for a single message (at most 50 recipients, who all see each other). It sends at once and needs no draft.
+
+A single message can also be a draft: create_draft and update_draft write it, send_draft sends it. Writing and sending are separate: use send_email when the user wants something sent, and a draft when they want it written, kept or looked over first. These are the same drafts as under Drafts in the dashboard, so one the user wrote there can be found with list_drafts, read with get_draft and sent with send_draft, files included. They have nothing to do with drafts of broadcasts.`
 
 const text = (data: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }] })
 const fail = (error: string, message?: string) => ({ isError: true, content: [{ type: 'text' as const, text: JSON.stringify({ error, ...(message && { message }) }) }] })
@@ -104,8 +110,72 @@ const draftFields = {
   name: z.string().trim().max(200).optional().describe('Name in the dashboard; the subject when left out'),
 }
 
-// Which OAuth scope a tool needs, as ChatGPT reads it from the tool list.
-const oauthScope = (scope?: ApiScope) => ({ securitySchemes: [{ type: 'oauth2', scopes: scope ? [scope] : [] }] })
+const draftId = z.uuid().describe('The draft id (see list_drafts)')
+const draftVersion = z.number().int().positive().describe('The version you have seen, from get_draft, create_draft or update_draft')
+// An address or several, as a draft keeps them: one line.
+const addresses = z.union([z.string(), z.array(z.string())])
+const asLine = (v: string | string[]) => (Array.isArray(v) ? v.join(', ') : v).trim()
+
+// The fields of a draft of a single email. Nothing is required until it is
+// sent. No defaults here: in update_draft what is left out must stay.
+const emailDraftFields = {
+  from: z.string().trim().toLowerCase().optional().describe("One of the domain's mailboxes (see get_domain)"),
+  to: addresses.optional().describe('Address or list of addresses; can be added later'),
+  cc: addresses.optional(),
+  subject: z.string().trim().max(300).optional(),
+  message: z.string().max(MAX_DRAFT_MESSAGE).optional().describe('The whole body, in `format`, with a signature if it should have one: none is added'),
+  format: z.enum(BODY_FORMATS).optional().describe('"text" or "html" (a text part is made from it when sending)'),
+}
+type EmailDraftArgs = { [K in keyof typeof emailDraftFields]?: z.infer<(typeof emailDraftFields)[K]> }
+
+const findDraft = (x: Ctx, id: string) => x.db.query.draft.findFirst({ where: and(eq(draft.id, id), eq(draft.domainId, x.domain.id)) })
+
+const draftView = async (x: Ctx, d: Draft) => {
+  const { files, missing } = await draftFiles(x.db, publicBase(x.env, x.origin), d)
+  return {
+    id: d.id,
+    version: d.version,
+    from: d.fromAddr,
+    to: d.toText,
+    cc: d.ccText,
+    subject: d.subject,
+    format: d.format,
+    message: d.message,
+    files: files.map((f) => ({ id: f.file.id, name: f.file.name, size: f.file.size, sentAs: f.link ? 'link' : 'attachment' })),
+    ...(missing.length && { missingFiles: missing }),
+    updatedAt: d.updatedAt,
+  }
+}
+
+const REFUSALS: Record<Refusal, string> = {
+  draft_gone: 'There is no such draft on this domain: it may have been sent or deleted. Do not write it again to send it without asking the user.',
+  draft_sending: 'It is being sent right now.',
+  draft_changed: 'It has changed since the version you saw. Read it again with get_draft.',
+}
+const refuse = (error: Refusal) => fail(error, REFUSALS[error])
+
+// What an assistant gave for a draft, checked: what it says must be usable,
+// though it may leave things out.
+const draftSet = async (x: Ctx, a: EmailDraftArgs) => {
+  for (const key of ['to', 'cc'] as const) {
+    if (a[key] !== undefined && !parseAddressList(asLine(a[key]))) return { error: fail(`invalid_${key}`, `An address in ${key} is not valid, or there are more than ${MAX_RECIPIENTS}`) }
+  }
+  const sender = a.from ? await resolveSender(x.db, { address: a.from, domainId: x.domain.id }) : undefined
+  if (a.from && !sender) return { error: fail('unknown_sender', `${a.from} is not a mailbox of ${x.domain.name}`) }
+  return {
+    set: {
+      ...(sender && { fromAddr: sender.email }),
+      ...(a.to !== undefined && { toText: asLine(a.to) }),
+      ...(a.cc !== undefined && { ccText: asLine(a.cc) }),
+      ...(a.subject !== undefined && { subject: a.subject }),
+      ...(a.message !== undefined && { message: a.message }),
+      ...(a.format !== undefined && { format: a.format }),
+    },
+  }
+}
+
+// Which OAuth scopes a tool needs, as ChatGPT reads them from the tool list.
+const oauthScope = (...scopes: ApiScope[]) => ({ securitySchemes: [{ type: 'oauth2', scopes }] })
 
 const register = (mcp: McpServer, x: Ctx) => {
   const may = (scope: ApiScope) => x.key.scopes.includes(scope)
@@ -381,6 +451,152 @@ const register = (mcp: McpServer, x: Ctx) => {
           source: `mcp:${x.key.name}`,
         })
         return sent.ok ? text({ id: sent.mailId, messageId: sent.messageId }) : fail(sent.error, sent.message)
+      },
+    )
+  }
+
+  if (may('drafts')) {
+    server.registerTool(
+      'list_drafts',
+      {
+        title: 'Drafts',
+        _meta: oauthScope('drafts'),
+        description:
+          'Drafts of single emails, last changed first, whether written here or in the dashboard, with the start of each message. Read one whole with get_draft. Drafts of broadcasts are in list_broadcasts.',
+        inputSchema: {
+          query: z.string().trim().max(200).optional().describe('Only those with this in a recipient, the subject or the message'),
+          limit: z.number().int().min(1).max(200).default(50),
+        },
+        annotations: { readOnlyHint: true },
+      },
+      async ({ query, limit }) => {
+        const found = query ? or(...[draft.toText, draft.ccText, draft.subject, draft.message].map((col) => contains(col, query))) : undefined
+        const rows = await listDrafts(x.db, and(eq(draft.domainId, x.domain.id), found), limit + 1)
+        return text({ drafts: rows.slice(0, limit).map(({ domainId: _, ...d }) => d), hasMore: rows.length > limit })
+      },
+    )
+
+    server.registerTool(
+      'get_draft',
+      {
+        title: 'One draft',
+        _meta: oauthScope('drafts'),
+        description:
+          'One draft of a single email as it is now: its whole message, its files, and its version, which update_draft, send_draft and delete_draft need. `missingFiles` are files since deleted from the library: it cannot be sent until they are taken off with update_draft.',
+        inputSchema: { id: draftId },
+        annotations: { readOnlyHint: true },
+      },
+      async ({ id }) => {
+        const row = await findDraft(x, id)
+        return row ? text(await draftView(x, row)) : refuse('draft_gone')
+      },
+    )
+
+    server.registerTool(
+      'create_draft',
+      {
+        title: 'Write a draft',
+        _meta: oauthScope('drafts'),
+        description:
+          'Save a single email as a draft, complete or not, without sending it. It shows under Drafts in the dashboard, where it can be changed and sent too. Send it with send_draft. To send something right away use send_email, which needs no draft; for a mailing to a list of contacts use create_broadcast.',
+        inputSchema: emailDraftFields,
+        annotations: { destructiveHint: false },
+      },
+      async (a) => {
+        const { set, error } = await draftSet(x, a)
+        if (error) return error
+        // The sender it would go out from, so that it shows.
+        const fromAddr = set.fromAddr ?? (await resolveSender(x.db, { domainId: x.domain.id }))?.email ?? ''
+        const [row] = await x.db
+          .insert(draft)
+          .values({ ...set, fromAddr, id: crypto.randomUUID(), domainId: x.domain.id, editor: `mcp:${x.key.name}` })
+          .returning()
+        return text(await draftView(x, row!))
+      },
+    )
+
+    server.registerTool(
+      'update_draft',
+      {
+        title: 'Change a draft',
+        _meta: oauthScope('drafts'),
+        description:
+          'Change fields of a draft of a single email, whoever wrote it; the others stay as they are, and so do its files. Refused if it has changed since the version given (the user may be writing in it): read it again and change that.',
+        inputSchema: {
+          id: draftId,
+          version: draftVersion,
+          ...emailDraftFields,
+          removeFiles: z.array(z.number().int().positive()).max(100).optional().describe('Ids of files to take off it, from `files` or `missingFiles` (they stay in the library)'),
+        },
+        annotations: { destructiveHint: false },
+      },
+      async ({ id, version, removeFiles, ...a }) => {
+        const { set, error } = await draftSet(x, a)
+        if (error) return error
+        const row = await findDraft(x, id)
+        if (!row) return refuse('draft_gone')
+        // Only lands on the version given, so on these files if that is this row's.
+        if (row.version !== version) return refuse('draft_changed')
+        const files = removeFiles?.length ? { files: row.files.filter((f) => !removeFiles.includes(f.fileId)) } : {}
+        if (!Object.keys({ ...set, ...files }).length) return fail('nothing_to_update', 'Give at least one field to change')
+        const saved = await updateDraft(x.db, { id, version, domainId: x.domain.id }, { ...set, ...files }, `mcp:${x.key.name}`)
+        return saved.ok ? text(await draftView(x, saved.draft)) : refuse(saved.error)
+      },
+    )
+
+    server.registerTool(
+      'delete_draft',
+      {
+        title: 'Delete a draft',
+        _meta: oauthScope('drafts'),
+        description: 'Delete a draft of a single email for good, without sending it. Sending one removes it already. Refused if it has changed since the version given.',
+        inputSchema: { id: draftId, version: draftVersion },
+        annotations: { destructiveHint: true },
+      },
+      async ({ id, version }) => {
+        const done = await deleteDraft(x.db, { id, version, domainId: x.domain.id })
+        return done.ok ? text({ ok: true, deleted: id }) : refuse(done.error)
+      },
+    )
+  }
+
+  // It reads a draft and sends an email, so it takes both.
+  if (may('drafts') && may('send')) {
+    server.registerTool(
+      'send_draft',
+      {
+        title: 'Send a draft',
+        _meta: oauthScope('drafts', 'send'),
+        description:
+          'Send a draft of a single email now, as it is, whether it was written here or in the dashboard: to its recipients, from its sender, with its files. It is then removed from the drafts and shows under Sent. Read it first (get_draft): it is only sent if it is still the version given, so what goes out is what you have seen. If it is refused, nothing was sent.',
+        inputSchema: { id: draftId, version: draftVersion },
+        annotations: { destructiveHint: false, openWorldHint: true },
+      },
+      async ({ id, version }) => {
+        if (!emailConfigured(x.env)) return fail('email_not_configured', 'Email Sending is not set up on this deployment')
+        const row = await findDraft(x, id)
+        if (!row) return refuse('draft_gone')
+        if (row.version !== version) return refuse('draft_changed')
+        const ready = readyToSend(row)
+        if (!ready.ok) return fail(ready.error, `${ready.message}. Change it with update_draft.`)
+        const files = await prepareFiles(x.env, x.db, publicBase(x.env, x.origin), row.files)
+        if (!files.ok) return fail(files.error, files.error === 'unknown_file' ? 'Some of its files are no longer in the library: see missingFiles in get_draft' : undefined)
+        // Claims this version, so what was read above is what is sent.
+        const sent = await sendAsDraft(x.db, { id, version, domainId: x.domain.id }, () =>
+          sendMail(x.env, x.db, {
+            from: row.fromAddr || undefined,
+            domainId: x.domain.id,
+            to: ready.to,
+            cc: ready.cc,
+            subject: ready.subject,
+            ...composeBody({ message: { format: row.format, body: ready.message }, links: files.links }),
+            files: files.files,
+            embedImages: true,
+            source: `mcp:${x.key.name}`,
+          }),
+        )
+        if (sent.ok) return text({ id: sent.mailId, messageId: sent.messageId, to: ready.to, ...(ready.cc.length && { cc: ready.cc }) })
+        return sent.status === 409 ? refuse(sent.error as Refusal) : fail(sent.error, sent.message)
       },
     )
   }

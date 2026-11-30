@@ -349,7 +349,7 @@ describe('oauth', () => {
 
   it('keeps only known scopes, all of them when none are asked for', () => {
     expect(parseScopes('contacts openid broadcasts')).toEqual(['contacts', 'broadcasts'])
-    expect(parseScopes('')).toEqual(['send', 'contacts', 'broadcasts'])
+    expect(parseScopes('')).toEqual(['send', 'drafts', 'contacts', 'broadcasts'])
     expect(parseScopes('openid')).toEqual([])
   })
 
@@ -408,7 +408,7 @@ describe('oauth', () => {
   })
 
   it('points a 401 at the resource metadata', () => {
-    expect(wwwAuthenticate(origin)).toBe(`Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp", scope="send contacts broadcasts"`)
+    expect(wwwAuthenticate(origin)).toBe(`Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp", scope="send drafts contacts broadcasts"`)
     expect(wwwAuthenticate(origin, 'invalid_token')).toContain('error="invalid_token"')
   })
 })

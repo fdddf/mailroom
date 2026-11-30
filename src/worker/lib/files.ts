@@ -1,10 +1,11 @@
 // The file library (table `file`): uploaded in parts straight into R2, sent
 // attached when small enough, else as a public download link.
 
-import { and, eq, lt, sql } from 'drizzle-orm'
+import { and, eq, inArray, lt, sql } from 'drizzle-orm'
 import type { Db } from '../db'
-import { file } from '../db/schema'
+import { file, type Attachment } from '../db/schema'
 import type { Env } from '../env'
+import type { Link } from './compose'
 
 export const FILES_PREFIX = 'files/'
 export const fileKey = (token: string) => FILES_PREFIX + token
@@ -35,6 +36,22 @@ export const publicBase = (env: Pick<Env, 'PUBLIC_URL'>, requestUrl: string) => 
 // The name is only there so the download is saved under it; the token alone
 // finds the file.
 export const fileUrl = (base: string, f: { token: string; name: string }) => `${base}/f/${f.token}/${encodeURIComponent(f.name)}`
+
+// A file of the library, as the dashboard gets it.
+export const fileColumns = {
+  id: file.id,
+  domainId: file.domainId,
+  token: file.token,
+  name: file.name,
+  contentType: file.contentType,
+  size: file.size,
+  downloads: file.downloads,
+  lastDownloadAt: file.lastDownloadAt,
+  createdAt: file.createdAt,
+}
+export const withUrl =
+  (base: string) =>
+  <T extends { token: string; name: string }>(f: T) => ({ ...f, url: fileUrl(base, f) })
 
 // What a file name may be: no paths, no control characters.
 export const cleanFileName = (name: string) =>
@@ -99,4 +116,43 @@ export function parseRange(header: string | undefined, size: number): { start: n
   const end = m[2] ? Math.min(Number(m[2]), size - 1) : size - 1
   if (start >= size || end < start) return 'unsatisfiable'
   return { start, end }
+}
+
+// A file picked for an email: attached, or sent as a link.
+export type FilePick = { fileId: number; link: boolean }
+
+export type PreparedFiles =
+  | { ok: true; files: (Attachment & { content?: ArrayBuffer })[]; links: Link[] }
+  | { ok: false; status: 400 | 413 | 424 | 503; error: string }
+
+// What sendMail needs for them: the bytes of the attached ones (together
+// under ATTACH_LIMIT), the addresses of the linked ones.
+export async function prepareFiles(env: Env, db: Db, base: string, picks: FilePick[]): Promise<PreparedFiles> {
+  if (!picks.length) return { ok: true, files: [], links: [] }
+  if (!env.BUCKET) return { ok: false, status: 503, error: 'storage_not_configured' }
+  const ids = [...new Set(picks.map((p) => p.fileId))]
+  const rows = await db
+    .select()
+    .from(file)
+    .where(and(inArray(file.id, ids), eq(file.status, 'ready')))
+  if (rows.length !== ids.length) return { ok: false, status: 400, error: 'unknown_file' }
+
+  const ordered = ids.map((id) => ({ row: rows.find((r) => r.id === id)!, link: picks.find((p) => p.fileId === id)!.link }))
+  if (ordered.reduce((sum, { row, link }) => sum + (link ? 0 : row.size), 0) > ATTACH_LIMIT) return { ok: false, status: 413, error: 'attachments_too_large' }
+
+  const files: (Attachment & { content?: ArrayBuffer })[] = []
+  const links: Link[] = []
+  for (const { row, link } of ordered) {
+    const meta = { id: fileKey(row.token), filename: row.name, size: row.size, content_type: row.contentType }
+    if (link) {
+      const url = fileUrl(base, row)
+      links.push({ name: row.name, size: row.size, url })
+      files.push({ ...meta, link: url })
+    } else {
+      const object = await env.BUCKET.get(fileKey(row.token))
+      if (!object) return { ok: false, status: 424, error: 'file_unavailable' }
+      files.push({ ...meta, content: await object.arrayBuffer() })
+    }
+  }
+  return { ok: true, files, links }
 }

@@ -5,11 +5,12 @@ import { contains, nowIso } from '../../db'
 import { BODY_FORMATS, mail, mailbox } from '../../db/schema'
 import type { AppEnv } from '../../env'
 import { composeBody } from '../../lib/compose'
-import { publicBase } from '../../lib/files'
+import { MAX_MESSAGE, MAX_SUBJECT, sendAsDraft } from '../../lib/drafts'
+import { prepareFiles, publicBase } from '../../lib/files'
 import { deleteAttachments, emailConfigured, sendMail } from '../../lib/mailer'
 import { bareAddress, parseAddressList } from '../../lib/text'
 import { validate } from '../../lib/validate'
-import { filePicks, prepareFiles } from './files'
+import { filePicks } from './files'
 import { PAGE_SIZE, domainRequired, idParam, inDomain, snippet, threadColumns } from './shared'
 import { routeLinks } from '../../lib/links'
 
@@ -85,6 +86,9 @@ export const mailRoutes = new Hono<AppEnv>()
   // default when `from` is left out); `to`/`cc` are comma-separated.
   // `message` is plain text, or HTML (a text version is made from it for
   // clients that prefer one). The files' download links are added under it; the other files are attached.
+  // `draft` is the draft it was written as, as this editor last saw it: it is
+  // removed once the email has gone out, and if it has been changed, sent or
+  // deleted elsewhere, nothing is sent.
   .post(
     '/send',
     validate(
@@ -93,31 +97,34 @@ export const mailRoutes = new Hono<AppEnv>()
         from: sender,
         to: addressList('invalid_to').refine((l) => l.length > 0, 'invalid_to'),
         cc: addressList('invalid_cc'),
-        subject: z.string().trim().min(1, 'invalid_subject').max(300, 'invalid_subject'),
-        message: z.string().trim().min(1, 'invalid_message').max(200000, 'invalid_message'),
+        subject: z.string().trim().min(1, 'invalid_subject').max(MAX_SUBJECT, 'invalid_subject'),
+        message: z.string().trim().min(1, 'invalid_message').max(MAX_MESSAGE, 'invalid_message'),
         format: z.enum(BODY_FORMATS).default('text'),
         attachments: filePicks,
+        draft: z.object({ id: z.uuid('invalid_id'), version: z.number().int().nullable(), editor: z.uuid('invalid_id') }).optional(),
       }),
     ),
     async (c) => {
       if (!emailConfigured(c.env)) return c.json({ error: 'email_not_configured' }, 503)
-      const { from, to, cc, subject, message, format, attachments } = c.req.valid('json')
+      const { from, to, cc, subject, message, format, attachments, draft } = c.req.valid('json')
       if (!from && !c.var.domain) return domainRequired(c)
       const db = c.var.db
       const files = await prepareFiles(c.env, db, publicBase(c.env, c.req.url), attachments)
       if (!files.ok) return c.json({ error: files.error }, files.status)
-      const sent = await sendMail(c.env, db, {
-        from,
-        domainId: from ? undefined : c.var.domain!.id,
-        to,
-        cc,
-        subject,
-        ...composeBody({ message: { format, body: message }, links: files.links }),
-        files: files.files,
-        embedImages: true,
-        source: 'dashboard',
-      })
-      if (!sent.ok) return c.json({ error: sent.error, message: sent.message }, sent.status)
+      const send = () =>
+        sendMail(c.env, db, {
+          from,
+          domainId: from ? undefined : c.var.domain!.id,
+          to,
+          cc,
+          subject,
+          ...composeBody({ message: { format, body: message }, links: files.links }),
+          files: files.files,
+          embedImages: true,
+          source: 'dashboard',
+        })
+      const sent = draft ? await sendAsDraft(db, draft, send) : await send()
+      if (!sent.ok) return c.json({ error: sent.error, message: 'message' in sent ? sent.message : undefined }, sent.status)
       return c.json({ ok: true, mailId: sent.mailId })
     },
   )

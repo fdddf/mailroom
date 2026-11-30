@@ -460,16 +460,30 @@ function swapSignature(msg: Written, previous: string | null, sig: Sig | null): 
 // A signature works as in a mail app: choosing one writes it into the message
 // (where it can be edited), choosing another swaps it, none takes it out.
 // `place` gives a fresh message (empty, or a template) with the signature in.
-export function useSignatureInBody(signatureId: number | null, msg: Written, apply: (msg: Written) => void) {
+// `restored` is the signature a saved draft came with (null for none; left out
+// for a new message): its text is in the message already, edited perhaps.
+export function useSignatureInBody(signatureId: number | null, msg: Written, apply: (msg: Written) => void, restored?: number | null) {
   const list = useSignatures()
   const sig = signatureId ? (list.data?.items.find((s) => s.id === signatureId) ?? null) : null
-  const ready = !signatureId || !!list.data
+  // One that is not listed (deleted, or of a domain other than the picked
+  // one) leaves the message as it is.
+  const ready = !signatureId || !!sig
   const latest = useRef(msg)
   latest.current = msg
   const block = useRef<string | null>(null)
   const key = sig ? `${sig.id}:${sig.format}:${sig.body}` : ''
+  // What the message has: the list being loaded again must not put it in twice.
+  const placed = useRef<string | null>(null)
   useEffect(() => {
-    if (!ready) return
+    if (!ready || placed.current === key) return
+    const first = placed.current === null
+    placed.current = key
+    if (first && restored !== undefined && restored === signatureId) {
+      // Find it at the end of the message, to be able to swap it.
+      const own = swapSignature({ body: '', format: latest.current.format }, null, sig).block
+      block.current = own && latest.current.body.endsWith(own) ? own : null
+      return
+    }
     const out = swapSignature(latest.current, block.current, sig)
     block.current = out.block
     if (out.body !== latest.current.body || out.format !== latest.current.format) apply({ body: out.body, format: out.format })

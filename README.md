@@ -5,13 +5,13 @@ A self-hosted mail center for your own domains, running entirely on your Cloudfl
 ![The Mailroom dashboard: unread mail, sending and subscriber counts, with a list of domains (demo data)](docs/screenshot.png)
 
 - **Inbox**: mail to your domains arrives through Cloudflare Email Routing and is kept in D1 (attachments in R2). Read, reply, archive, search.
-- **Sending**: compose and reply from any of your mailboxes through Cloudflare Email Sending, with delivery status (delivered, bounced, …).
+- **Sending**: compose and reply from any of your mailboxes through Cloudflare Email Sending, with delivery status (delivered, bounced, …). What you write in Compose is saved as a draft as you type, to finish later or on another device.
 - **Signatures and files**: signatures per domain or shared, with a default per mailbox; a file library in R2 for sending files of any size, attached while they fit in the email, otherwise as a download link. Images from the library (a logo in a signature, say) go inside the email, so they show where remote images are blocked.
 - **Broadcasts**: contacts and segments per domain, scheduled sends in batches, per-recipient unsubscribe links (including one-click, RFC 8058), automatic suppression of hard bounces and complaints.
 - **Editor**: plain text or HTML with a visual editor, an image library, templates, and an optional AI writing assistant (Claude or any OpenAI-compatible API).
 - **Sign-up forms**: paste a form into any website, with no server: Turnstile bot protection and double opt-in by email.
 - **Integration API**: per-domain API keys to send email and manage contacts from your other systems (`/v1`), and signed webhooks when mail arrives or a delivery status changes.
-- **MCP server**: let an AI assistant such as Claude Code, ChatGPT or Claude add contacts, draft, test and send broadcasts, or send an email (`/mcp`, with an API key or OAuth sign-in).
+- **MCP server**: let an AI assistant such as Claude Code, ChatGPT or Claude add contacts, draft, test and send broadcasts, or send an email, at once or from a draft (its own or one from the dashboard) (`/mcp`, with an API key or OAuth sign-in).
 
 Everything is one Worker: the dashboard is served as static assets, and there is no server to run.
 
@@ -80,7 +80,7 @@ Sending, contacts and webhooks are documented in [docs/api.md](docs/api.md).
 
 ## Using it from an AI assistant
 
-Make a key with the scopes the assistant should have (`contacts`, `send`, `broadcasts`), then, for Claude Code:
+Make a key with the scopes the assistant should have (`contacts`, `send`, `drafts`, `broadcasts`), then, for Claude Code:
 
 ```bash
 claude mcp add --transport http mailroom-example https://mailroom.example.com/mcp/example.com \

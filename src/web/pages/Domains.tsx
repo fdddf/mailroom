@@ -34,7 +34,7 @@ const WORKER = 'mailroom'
 const QUEUE = 'mailroom-events'
 const SENDING_EVENTS = ['delivered', 'deferred', 'bounced', 'failed', 'rejected', 'complained'].map((e) => `message.${e}`).join(',')
 
-const SCOPES = { send: 'Send email', contacts: 'Manage contacts', broadcasts: 'Broadcasts (MCP)' } as const
+const SCOPES = { send: 'Send email', drafts: 'Drafts (MCP)', contacts: 'Manage contacts', broadcasts: 'Broadcasts (MCP)' } as const
 const EVENTS = { 'mail.received': 'Mail received', 'mail.status': 'Delivery status' } as const
 
 // Our domains: add one, then everything needed to bring it online and to let

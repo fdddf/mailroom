@@ -4,6 +4,7 @@ import {
   IconAddressBook,
   IconAt,
   IconShieldX,
+  IconFileText,
   IconFiles,
   IconInbox,
   IconLayoutDashboard,
@@ -32,6 +33,7 @@ import { BroadcastsPage } from '../pages/Broadcasts'
 import { ComposePage } from '../pages/Compose'
 import { ContactsPage } from '../pages/Contacts'
 import { DomainsPage } from '../pages/Domains'
+import { DraftsPage } from '../pages/Drafts'
 import { FilesPage } from '../pages/Files'
 import { InboxPage } from '../pages/Inbox'
 import { MailboxesPage } from '../pages/Mailboxes'
@@ -55,7 +57,8 @@ const GROUPS: { label: string; sections: Section[] }[] = [
       { to: '/', label: 'Overview', icon: IconLayoutDashboard, route: '/', page: <OverviewPage /> },
       { to: '/mail', label: 'Inbox', icon: IconInbox, badge: 'mail', route: '/mail/:id?', page: <InboxPage /> },
       { to: '/sent', label: 'Sent', icon: IconSend, route: '/sent/:id?', page: <SentPage /> },
-      { to: '/compose', label: 'Compose', icon: IconPencil, route: '/compose', page: <ComposePage /> },
+      { to: '/compose', label: 'Compose', icon: IconPencil, route: '/compose/:id?', page: <ComposePage /> },
+      { to: '/drafts', label: 'Drafts', icon: IconFileText, route: '/drafts', page: <DraftsPage /> },
       { to: '/templates', label: 'Templates', icon: IconTemplate, route: '/templates/:id?', page: <TemplatesPage /> },
       { to: '/signatures', label: 'Signatures', icon: IconSignature, route: '/signatures/:id?', page: <SignaturesPage /> },
       { to: '/images', label: 'Images', icon: IconPhoto, route: '/images', page: <MediaPage /> },
@@ -244,6 +247,10 @@ export function Shell() {
     ])
     if (!background) navigate(path)
     else if (location.pathname === path) navigate(home.to + location.search)
+  }
+  const replace = (key: string, at: string) => {
+    if (key === activeKey) navigate(at, { replace: true })
+    else update(tabs.map((t) => (t.key === key ? { ...t, at } : t)))
   }
   const setTitle = (key: string, title: string) => {
     if (tabs.some((t) => t.key === key && t.title !== title)) update(tabs.map((t) => (t.key === key ? { ...t, title } : t)))
@@ -440,7 +447,7 @@ export function Shell() {
           const home = sectionOf(tab.key)!
           return (
             <div key={tab.key} hidden={tab.key !== activeKey}>
-              <TabContext.Provider value={{ solo: Boolean(tab.solo), openSolo, close: () => closeTab(tab.key), setTitle: (title) => setTitle(tab.key, title) }}>
+              <TabContext.Provider value={{ solo: Boolean(tab.solo), active: tab.key === activeKey, openSolo, close: () => closeTab(tab.key), replace: (at) => replace(tab.key, at), setTitle: (title) => setTitle(tab.key, title) }}>
                 <Routes location={tab.at}>
                   <Route path={home.route} element={home.page} />
                 </Routes>
