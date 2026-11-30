@@ -8,10 +8,10 @@ import { useAction, useScope } from '../hooks'
 import { ListPanel, ListRow, PageHeader, confirm } from '../components/ui'
 import classes from '../dashboard.module.css'
 
-// Emails not sent yet, started in Compose or by an assistant through /mcp;
-// each opens in Compose. Drafts of broadcasts are under Broadcasts.
+// Emails not sent yet, started in Compose, as a reply, or by an assistant
+// through /mcp. Each opens in Compose, a reply with the email it answers. Drafts of broadcasts are under Broadcasts.
 export function DraftsPage() {
-  const list = useQuery({ queryKey: ['drafts'], queryFn: () => call(api.drafts.$get()) })
+  const list = useQuery({ queryKey: ['drafts', 'all'], queryFn: () => call(api.drafts.$get({ query: {} })) })
   const { mailboxes } = useScope()
   const remove = useAction(removeDraft, { invalidate: [['drafts']], success: 'Draft deleted' })
 
@@ -22,15 +22,15 @@ export function DraftsPage() {
           Compose
         </Button>
       </PageHeader>
-      <ListPanel empty="No drafts. What you write in Compose is saved here until you send it." loading={list.isPending}>
+      <ListPanel empty="No drafts. What you write in Compose or as a reply is saved here until you send it." loading={list.isPending}>
         {(list.data?.items ?? []).map((d) => {
           const subject = d.subject.trim() || '(no subject)'
           return (
             <Group key={d.id} className={classes.draftRow} gap={0} wrap="nowrap">
               <Box flex={1} miw={0}>
                 <ListRow
-                  to={`/compose/${d.id}`}
-                  who={d.to.trim() || '(no recipient)'}
+                  to={d.replyTo ? `/mail/${d.replyTo}?draft=${d.id}` : `/compose/${d.id}`}
+                  who={`${d.replyTo ? 'Reply to ' : ''}${d.to.trim() || '(no recipient)'}`}
                   date={d.updatedAt}
                   meta={[subject, mailboxes.length > 1 && d.from ? `from ${d.from}` : '', d.fileCount ? `${d.fileCount} ${d.fileCount === 1 ? 'file' : 'files'}` : '', d.editedBy ? `edited by ${d.editedBy}` : ''].filter(Boolean).join(' · ')}
                   snippet={d.snippet}

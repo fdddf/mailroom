@@ -5,7 +5,7 @@ A self-hosted mail center for your own domains, running entirely on your Cloudfl
 ![The Mailroom dashboard: unread mail, sending and subscriber counts, with a list of domains (demo data)](docs/screenshot.png)
 
 - **Inbox**: mail to your domains arrives through Cloudflare Email Routing and is kept in D1 (attachments in R2). Read, reply, archive, search.
-- **Sending**: compose and reply from any of your mailboxes through Cloudflare Email Sending, with delivery status (delivered, bounced, …). What you write in Compose is saved as a draft as you type, to finish later or on another device.
+- **Sending**: compose and reply from any of your mailboxes through Cloudflare Email Sending, with delivery status (delivered, bounced, …). What you write, in Compose or as a reply, is saved as a draft as you type, to finish later or on another device.
 - **Signatures and files**: signatures per domain or shared, with a default per mailbox; a file library in R2 for sending files of any size, attached while they fit in the email, otherwise as a download link. Images from the library (a logo in a signature, say) go inside the email, so they show where remote images are blocked.
 - **Broadcasts**: contacts and segments per domain, scheduled sends in batches, per-recipient unsubscribe links (including one-click, RFC 8058), automatic suppression of hard bounces and complaints.
 - **Editor**: plain text or HTML with a visual editor, an image library, templates, and an optional AI writing assistant (Claude or any OpenAI-compatible API).

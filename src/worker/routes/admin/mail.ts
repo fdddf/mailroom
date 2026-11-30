@@ -2,12 +2,13 @@ import { and, desc, eq, isNull, lt, ne, or, sql, type SQL } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { contains, nowIso } from '../../db'
-import { BODY_FORMATS, mail, mailbox } from '../../db/schema'
+import { BODY_FORMATS, mail } from '../../db/schema'
 import type { AppEnv } from '../../env'
 import { composeBody } from '../../lib/compose'
-import { MAX_MESSAGE, MAX_SUBJECT, sendAsDraft } from '../../lib/drafts'
+import { MAX_MESSAGE, MAX_REPLY, MAX_SUBJECT, sendAsDraft } from '../../lib/drafts'
 import { prepareFiles, publicBase } from '../../lib/files'
 import { deleteAttachments, emailConfigured, sendMail } from '../../lib/mailer'
+import { findOriginal, sendReply } from '../../lib/reply'
 import { bareAddress, parseAddressList } from '../../lib/text'
 import { validate } from '../../lib/validate'
 import { filePicks } from './files'
@@ -23,6 +24,9 @@ const listQuery = z.object({
 })
 const sentQuery = listQuery.omit({ box: true })
 const sender = z.string().trim().toLowerCase().optional()
+
+// The draft an email was written as, as its editor last saw it.
+const seenDraft = z.object({ id: z.uuid('invalid_id'), version: z.number().int().nullable(), editor: z.uuid('invalid_id') }).optional()
 
 const addressList = (code: string) =>
   z
@@ -101,7 +105,7 @@ export const mailRoutes = new Hono<AppEnv>()
         message: z.string().trim().min(1, 'invalid_message').max(MAX_MESSAGE, 'invalid_message'),
         format: z.enum(BODY_FORMATS).default('text'),
         attachments: filePicks,
-        draft: z.object({ id: z.uuid('invalid_id'), version: z.number().int().nullable(), editor: z.uuid('invalid_id') }).optional(),
+        draft: seenDraft,
       }),
     ),
     async (c) => {
@@ -298,56 +302,34 @@ export const mailRoutes = new Hono<AppEnv>()
     })
   })
 
-  // Answer an incoming email: to its Reply-To (or sender), from the mailbox
-  // it arrived at unless `from` says otherwise, threaded with
-  // In-Reply-To/References, quoting the original under it.
+  // Answer an incoming email (lib/reply.ts), from the mailbox it arrived at
+  // unless `from` says otherwise.
   .post(
     '/:id/reply',
     validate('param', idParam),
     validate(
       'json',
       z.object({
-        message: z.string().trim().min(1, 'empty_reply').max(20000, 'too_long'),
+        message: z.string().trim().min(1, 'empty_reply').max(MAX_REPLY, 'too_long'),
         format: z.enum(BODY_FORMATS).default('text'),
         archive: z.boolean().default(false),
         from: sender,
         attachments: filePicks,
+        // As for /send.
+        draft: seenDraft,
       }),
     ),
     async (c) => {
       if (!emailConfigured(c.env)) return c.json({ error: 'email_not_configured' }, 503)
       const { id } = c.req.valid('param')
-      const { message, format, archive, from, attachments } = c.req.valid('json')
+      const { message, format, archive, from, attachments, draft } = c.req.valid('json')
       const db = c.var.db
-      const original = await db.query.mail.findFirst({ where: and(eq(mail.id, id), eq(mail.direction, 'in')) })
+      const original = await findOriginal(db, id)
       if (!original) return c.json({ error: 'not_found' }, 404)
       const files = await prepareFiles(c.env, db, publicBase(c.env, c.req.url), attachments)
       if (!files.ok) return c.json({ error: files.error }, files.status)
-
-      const subject = /^re:/i.test(original.subject) ? original.subject : `Re: ${original.subject}`.trim()
-      // The address it arrived at, if it is (still) a mailbox; else the domain's default.
-      const arrivedAt = (await db.query.mailbox.findFirst({ columns: { address: true }, where: eq(mailbox.address, original.mailbox) }))?.address
-      const sent = await sendMail(c.env, db, {
-        from: from || arrivedAt,
-        domainId: original.domainId,
-        to: [bareAddress(original.replyTo || original.fromAddr)],
-        subject,
-        ...composeBody({
-          message: { format, body: message },
-          links: files.links,
-          quote: { attribution: `On ${original.createdAt.slice(0, 10)}, ${original.fromAddr} wrote:`, text: original.text ?? '' },
-        }),
-        files: files.files,
-        embedImages: true,
-        headers: original.messageId ? { 'In-Reply-To': original.messageId, References: original.messageId } : undefined,
-        source: 'dashboard',
-      })
-      if (!sent.ok) return c.json({ error: sent.error, message: sent.message }, sent.status)
-
-      await db
-        .update(mail)
-        .set({ readAt: original.readAt ?? nowIso(), archived: archive || original.archived })
-        .where(eq(mail.id, id))
+      const sent = await sendReply(c.env, db, original, { from, message, format, files, archive, source: 'dashboard', draft })
+      if (!sent.ok) return c.json({ error: sent.error, message: 'message' in sent ? sent.message : undefined }, sent.status)
       return c.json({ ok: true, mailId: sent.mailId })
     },
   )

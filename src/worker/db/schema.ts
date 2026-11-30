@@ -144,7 +144,8 @@ export const mail = sqliteTable(
   ],
 )
 
-// An email being written, in Compose (saved as it is typed) or through /mcp:
+// An email being written, in Compose or as a reply (saved as it is typed), or
+// through /mcp:
 // nothing in it has to be complete or valid yet. Either side can change and
 // send a draft, whoever wrote it (lib/drafts.ts); sending it removes it.
 export const draft = sqliteTable(
@@ -157,7 +158,12 @@ export const draft = sqliteTable(
     domainId: integer('domain_id').references(() => domain.id, { onDelete: 'cascade' }),
     // The mailbox it would be sent from.
     fromAddr: text('from_addr').notNull().default(''),
-    // As typed, unlike in `mail`: possibly half an address.
+    // The email this is a reply to (lib/reply.ts). Once that is deleted, it is
+    // a new email to the same person. Like the signature and files below, not
+    // a foreign key.
+    replyToId: integer('reply_to_id'),
+    // As typed, unlike in `mail`: possibly half an address. A reply's are only
+    // for show, and for when the email it answers is gone.
     toText: text('to_text').notNull().default(''),
     ccText: text('cc_text').notNull().default(''),
     subject: text('subject').notNull().default(''),
@@ -179,7 +185,7 @@ export const draft = sqliteTable(
     createdAt: text('created_at').notNull().default(now),
     updatedAt: text('updated_at').notNull().default(now),
   },
-  (t) => [index('draft_domain').on(t.domainId, t.updatedAt)],
+  (t) => [index('draft_domain').on(t.domainId, t.updatedAt), index('draft_reply').on(t.replyToId)],
 )
 export type Draft = typeof draft.$inferSelect
 

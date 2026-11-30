@@ -91,6 +91,8 @@ Writing and sending are separate, and neither needs the other:
 
 Both sides work on the same drafts, so changes cannot overwrite each other and a draft is sent only once. `update_draft`, `send_draft` and `delete_draft` take the `version` the assistant has read and are refused if the draft has changed since, so what is sent is what it read. Compose shows a newer version when you have nothing unsaved; otherwise it asks whether to keep yours as a separate draft. It also refuses to send a draft that was changed, sent or deleted elsewhere.
 
+A draft can be a reply to a received email, started in the inbox; an assistant can read, change and send it, but not start one. `send_draft` sends it as the inbox does: threaded, with that email quoted under it. It always goes to whoever wrote that email (its Reply-To, if it has one), and `update_draft` refuses to change its `to`, `cc` or `subject` (`reply_is_fixed`): the quote must not reach anyone else, since `drafts` does not include reading the inbox. For the same reason `get_draft` says who that email is from, its subject and when it arrived, but not what it says. If that email is deleted, the draft stays, as a new email to the same person without the quote.
+
 An assistant sees drafts whose sender is on its domain, and cannot add files. A draft with a file that was since deleted from the library is not sent until that file is taken off (`removeFiles`). These have nothing to do with drafts of broadcasts.
 
 ## Mailings: how sending to many people works

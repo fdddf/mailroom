@@ -1,12 +1,12 @@
-// Drafts of single emails (table `draft`), shared by Compose and /mcp: either
-// can list, change and send one, whoever wrote it. Someone can have a draft
+// Drafts of single emails (table `draft`), shared by the dashboard (Compose
+// and replies) and /mcp: either can list, change and send one, whoever wrote it. Someone can have a draft
 // open while someone else works on it, so changing, sending or deleting one
 // says which version was seen and is refused when that is not the latest;
 // and sending claims the draft first, so it goes out once.
 
 import { and, desc, eq, inArray, isNull, lt, or, sql, type SQL } from 'drizzle-orm'
 import { nowIso, type Db } from '../db'
-import { draft, file, type Draft } from '../db/schema'
+import { draft, file, mail, type Draft } from '../db/schema'
 import { fileColumns, withUrl } from './files'
 import type { SendResult } from './mailer'
 import { htmlToText, parseAddressList } from './text'
@@ -14,6 +14,7 @@ import { htmlToText, parseAddressList } from './text'
 // What can be sent. A draft can be longer, while it is being cut down.
 export const MAX_SUBJECT = 300
 export const MAX_MESSAGE = 200_000
+export const MAX_REPLY = 20_000
 export const MAX_RECIPIENTS = 50
 // What can be saved, which keeps a row within what D1 stores.
 export const MAX_DRAFT_MESSAGE = 500_000
@@ -22,7 +23,7 @@ export const MAX_DRAFT_MESSAGE = 500_000
 const CLAIM_MS = 10 * 60_000
 
 // A draft as someone saw it. `version` is null for one that was never saved as
-// far as they know. `editor` (Compose only): a draft this same editor saved
+// far as they know. `editor` (dashboard only): a draft this same editor saved
 // last is fine in any version, since it may have missed the answer.
 export type Seen = { id: string; domainId?: number } & ({ version: number; editor?: undefined } | { version: number | null; editor: string })
 
@@ -86,8 +87,10 @@ export async function sendAsDraft(db: Db, s: Seen, send: () => Promise<SendResul
   return sent
 }
 
-// A draft as it would be sent, or what is missing.
-export function readyToSend(d: Pick<Draft, 'toText' | 'ccText' | 'subject' | 'message'>) {
+// A draft as it would be sent, or what is missing. A reply (`reply`) has the
+// subject of what it answers, however long, and a shorter limit, since that
+// is quoted under it.
+export function readyToSend(d: Pick<Draft, 'toText' | 'ccText' | 'subject' | 'message'>, reply = false) {
   const no = (error: string, message: string) => ({ ok: false, error, message }) as const
   const [to, cc] = [parseAddressList(d.toText), parseAddressList(d.ccText)]
   if (!to) return no('invalid_to', 'An address in to is not valid')
@@ -95,9 +98,10 @@ export function readyToSend(d: Pick<Draft, 'toText' | 'ccText' | 'subject' | 'me
   if (!to.length) return no('invalid_to', 'It has no recipient yet')
   if (to.length + cc.length > MAX_RECIPIENTS) return no('too_many_recipients', `At most ${MAX_RECIPIENTS} recipients; use a broadcast for a list`)
   const subject = d.subject.trim()
-  if (!subject || subject.length > MAX_SUBJECT) return no('invalid_subject', subject ? `The subject is over ${MAX_SUBJECT} characters` : 'It has no subject yet')
+  if (!reply && (!subject || subject.length > MAX_SUBJECT)) return no('invalid_subject', subject ? `The subject is over ${MAX_SUBJECT} characters` : 'It has no subject yet')
   const message = d.message.trim()
-  if (!message || message.length > MAX_MESSAGE) return no('invalid_message', message ? `The message is over ${MAX_MESSAGE} characters` : 'It has no message yet')
+  const limit = reply ? MAX_REPLY : MAX_MESSAGE
+  if (!message || message.length > limit) return no('invalid_message', message ? `The message is over ${limit} characters` : 'It has no message yet')
   return { ok: true, to, cc, subject, message } as const
 }
 
@@ -138,10 +142,13 @@ export async function listDrafts(db: Db, where: SQL | undefined, limit?: number)
       format: draft.format,
       start: sql<string>`substr(${draft.message}, 1, 4000)`,
       fileCount: sql<number>`json_array_length(${draft.files})`,
+      // The email it answers, unless that is gone.
+      replyTo: mail.id,
       editor: draft.editor,
       updatedAt: draft.updatedAt,
     })
     .from(draft)
+    .leftJoin(mail, and(eq(mail.id, draft.replyToId), eq(mail.direction, 'in')))
     .where(where)
     .orderBy(desc(draft.updatedAt))
   const rows = limit ? await query.limit(limit) : await query

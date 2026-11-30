@@ -29,6 +29,7 @@ import { ensureSegments, importContacts, segmentNamesOf } from '../lib/contacts'
 import { MAX_DRAFT_MESSAGE, MAX_RECIPIENTS, deleteDraft, draftFiles, listDrafts, readyToSend, sendAsDraft, updateDraft, type Refusal } from '../lib/drafts'
 import { prepareFiles, publicBase } from '../lib/files'
 import { emailConfigured, resolveSender, sendMail } from '../lib/mailer'
+import { findOriginal, replyHead, sendReply } from '../lib/reply'
 import { htmlToText, isEmail, parseAddressList } from '../lib/text'
 import { optionalFields } from '../lib/validate'
 import { contains, getDb } from '../db'
@@ -132,13 +133,14 @@ const findDraft = (x: Ctx, id: string) => x.db.query.draft.findFirst({ where: an
 
 const draftView = async (x: Ctx, d: Draft) => {
   const { files, missing } = await draftFiles(x.db, publicBase(x.env, x.origin), d)
+  const original = await findOriginal(x.db, d.replyToId, x.domain.id)
   return {
     id: d.id,
     version: d.version,
+    // Not the email itself: reading drafts is not reading the inbox.
+    ...(original && { replyTo: { from: original.fromAddr, subject: original.subject, receivedAt: original.createdAt } }),
     from: d.fromAddr,
-    to: d.toText,
-    cc: d.ccText,
-    subject: d.subject,
+    ...(original ? { ...replyHead(original), cc: '' } : { to: d.toText, cc: d.ccText, subject: d.subject }),
     format: d.format,
     message: d.message,
     files: files.map((f) => ({ id: f.file.id, name: f.file.name, size: f.file.size, sentAs: f.link ? 'link' : 'attachment' })),
@@ -462,7 +464,7 @@ const register = (mcp: McpServer, x: Ctx) => {
         title: 'Drafts',
         _meta: oauthScope('drafts'),
         description:
-          'Drafts of single emails, last changed first, whether written here or in the dashboard, with the start of each message. Read one whole with get_draft. Drafts of broadcasts are in list_broadcasts.',
+          'Drafts of single emails, last changed first, whether written here or in the dashboard, with the start of each message; `isReply` for replies to received emails. Read one whole with get_draft. Drafts of broadcasts are in list_broadcasts.',
         inputSchema: {
           query: z.string().trim().max(200).optional().describe('Only those with this in a recipient, the subject or the message'),
           limit: z.number().int().min(1).max(200).default(50),
@@ -472,7 +474,7 @@ const register = (mcp: McpServer, x: Ctx) => {
       async ({ query, limit }) => {
         const found = query ? or(...[draft.toText, draft.ccText, draft.subject, draft.message].map((col) => contains(col, query))) : undefined
         const rows = await listDrafts(x.db, and(eq(draft.domainId, x.domain.id), found), limit + 1)
-        return text({ drafts: rows.slice(0, limit).map(({ domainId: _, ...d }) => d), hasMore: rows.length > limit })
+        return text({ drafts: rows.slice(0, limit).map(({ domainId: _, replyTo, ...d }) => ({ ...d, isReply: replyTo !== null })), hasMore: rows.length > limit })
       },
     )
 
@@ -482,7 +484,7 @@ const register = (mcp: McpServer, x: Ctx) => {
         title: 'One draft',
         _meta: oauthScope('drafts'),
         description:
-          'One draft of a single email as it is now: its whole message, its files, and its version, which update_draft, send_draft and delete_draft need. `missingFiles` are files since deleted from the library: it cannot be sent until they are taken off with update_draft.',
+          'One draft of a single email as it is now: its whole message, its files, and its version, which update_draft, send_draft and delete_draft need. `missingFiles` are files since deleted from the library: it cannot be sent until they are taken off with update_draft. `replyTo` is the received email it answers, if it is a reply: sending quotes that email under the message and threads with it.',
         inputSchema: { id: draftId },
         annotations: { readOnlyHint: true },
       },
@@ -521,7 +523,7 @@ const register = (mcp: McpServer, x: Ctx) => {
         title: 'Change a draft',
         _meta: oauthScope('drafts'),
         description:
-          'Change fields of a draft of a single email, whoever wrote it; the others stay as they are, and so do its files. Refused if it has changed since the version given (the user may be writing in it): read it again and change that.',
+          'Change fields of a draft of a single email, whoever wrote it; the others stay as they are, and so do its files. A reply (`replyTo` in get_draft) goes to whoever wrote the email it answers: its to, cc and subject cannot change. Refused if it has changed since the version given (the user may be writing in it): read it again and change that.',
         inputSchema: {
           id: draftId,
           version: draftVersion,
@@ -537,6 +539,8 @@ const register = (mcp: McpServer, x: Ctx) => {
         if (!row) return refuse('draft_gone')
         // Only lands on the version given, so on these files if that is this row's.
         if (row.version !== version) return refuse('draft_changed')
+        if ((a.to ?? a.cc ?? a.subject) !== undefined && (await findOriginal(x.db, row.replyToId, x.domain.id)))
+          return fail('reply_is_fixed', 'It is a reply: its to, cc and subject follow from the email it answers. For someone else, write a new email.')
         const files = removeFiles?.length ? { files: row.files.filter((f) => !removeFiles.includes(f.fileId)) } : {}
         if (!Object.keys({ ...set, ...files }).length) return fail('nothing_to_update', 'Give at least one field to change')
         const saved = await updateDraft(x.db, { id, version, domainId: x.domain.id }, { ...set, ...files }, `mcp:${x.key.name}`)
@@ -568,7 +572,7 @@ const register = (mcp: McpServer, x: Ctx) => {
         title: 'Send a draft',
         _meta: oauthScope('drafts', 'send'),
         description:
-          'Send a draft of a single email now, as it is, whether it was written here or in the dashboard: to its recipients, from its sender, with its files. It is then removed from the drafts and shows under Sent. Read it first (get_draft): it is only sent if it is still the version given, so what goes out is what you have seen. If it is refused, nothing was sent.',
+          'Send a draft of a single email now, as it is, whether it was written here or in the dashboard: to its recipients, from its sender, with its files. A reply quotes the email it answers and threads with it. It is then removed from the drafts and shows under Sent. Read it first (get_draft): it is only sent if it is still the version given, so what goes out is what you have seen. If it is refused, nothing was sent.',
         inputSchema: { id: draftId, version: draftVersion },
         annotations: { destructiveHint: false, openWorldHint: true },
       },
@@ -577,24 +581,30 @@ const register = (mcp: McpServer, x: Ctx) => {
         const row = await findDraft(x, id)
         if (!row) return refuse('draft_gone')
         if (row.version !== version) return refuse('draft_changed')
-        const ready = readyToSend(row)
-        if (!ready.ok) return fail(ready.error, `${ready.message}. Change it with update_draft.`)
+        const original = await findOriginal(x.db, row.replyToId, x.domain.id)
+        const head = original && replyHead(original)
+        const ready = readyToSend(head ? { ...row, toText: head.to, ccText: '', subject: head.subject } : row, Boolean(head))
+        if (!ready.ok) return fail(ready.error, `${ready.message}. ${ready.error === 'invalid_to' && head ? 'The email it answers has no address to reply to' : 'Change it with update_draft'}.`)
         const files = await prepareFiles(x.env, x.db, publicBase(x.env, x.origin), row.files)
         if (!files.ok) return fail(files.error, files.error === 'unknown_file' ? 'Some of its files are no longer in the library: see missingFiles in get_draft' : undefined)
         // Claims this version, so what was read above is what is sent.
-        const sent = await sendAsDraft(x.db, { id, version, domainId: x.domain.id }, () =>
-          sendMail(x.env, x.db, {
-            from: row.fromAddr || undefined,
-            domainId: x.domain.id,
-            to: ready.to,
-            cc: ready.cc,
-            subject: ready.subject,
-            ...composeBody({ message: { format: row.format, body: ready.message }, links: files.links }),
-            files: files.files,
-            embedImages: true,
-            source: `mcp:${x.key.name}`,
-          }),
-        )
+        const seen = { id, version, domainId: x.domain.id }
+        const source = `mcp:${x.key.name}`
+        const sent = original
+          ? await sendReply(x.env, x.db, original, { from: row.fromAddr || undefined, message: ready.message, format: row.format, files, source, draft: seen })
+          : await sendAsDraft(x.db, seen, () =>
+              sendMail(x.env, x.db, {
+                from: row.fromAddr || undefined,
+                domainId: x.domain.id,
+                to: ready.to,
+                cc: ready.cc,
+                subject: ready.subject,
+                ...composeBody({ message: { format: row.format, body: ready.message }, links: files.links }),
+                files: files.files,
+                embedImages: true,
+                source,
+              }),
+            )
         if (sent.ok) return text({ id: sent.mailId, messageId: sent.messageId, to: ready.to, ...(ready.cc.length && { cc: ready.cc }) })
         return sent.status === 409 ? refuse(sent.error as Refusal) : fail(sent.error, sent.message)
       },

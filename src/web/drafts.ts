@@ -1,4 +1,4 @@
-// Keeping what is written in Compose as a draft on the server. A draft can
+// Keeping what is written, in Compose or as a reply, as a draft on the server. A draft can
 // also be changed, sent or deleted elsewhere (another window, or an assistant
 // through /mcp) while it is open here. Nothing here overwrites that: a draft
 // with nothing unsaved shows the new version, and otherwise it is a conflict,
@@ -103,6 +103,8 @@ export function useDraftSaving(
   const mounted = useRef(false)
   // Nothing more is to be saved: it is being sent or deleted, or was settled.
   const stopped = useRef(false)
+  const [sending, setSending] = useState(false)
+  const busy = useRef(false)
 
   const saveNow = async () => {
     setSaving(true)
@@ -200,23 +202,39 @@ export function useDraftSaving(
     conflict,
     saveNow,
     stop,
-    resume,
     // What sending needs, to send it only if it is still this version.
     seen: () => ({ id, version: version.current, editor }),
-    // Sending was refused for a conflict, perhaps. Before `resume`.
-    checkRefusal(err: unknown) {
-      const found = conflictOf(err)
-      if (!found) return
-      latest.current.conflict = found
-      setConflict(found)
+    sending,
+    // Send it with `send` (which toasts its own error), once at a time.
+    // Resolves to its result, or null if it was not sent: then it is open to
+    // writing and saving again.
+    async sendWith<R>(send: () => Promise<R>): Promise<R | null> {
+      if (busy.current || latest.current.conflict) return null
+      busy.current = true
+      setSending(true)
+      // A save arriving after it was sent would bring the draft back.
+      await stop()
+      try {
+        return await send()
+      } catch (err) {
+        const found = conflictOf(err)
+        if (found) {
+          latest.current.conflict = found
+          setConflict(found)
+        }
+        resume()
+        busy.current = false
+        setSending(false)
+        return null
+      }
     },
-    // Settle a conflict: keep what is written here as another draft (resolves
-    // to its id), or let go of it.
+    // Settle a conflict by keeping what is written here as another draft;
+    // resolves to its id. (Or let go of it, with `stop`.)
     async keepCopy() {
       const copy = await saveCopy(latest.current.value)
       await stop()
       return copy
     },
-    letGo: stop,
   }
 }
+export type DraftSaving = ReturnType<typeof useDraftSaving>

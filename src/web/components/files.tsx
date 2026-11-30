@@ -503,3 +503,17 @@ export function useSignatureInBody(signatureId: number | null, msg: Written, app
 // The signature a mailbox starts with.
 export const mailboxSignature = (mailboxes: { address: string; signatureId: number | null }[], address: string) =>
   mailboxes.find((m) => m.address === address)?.signatureId ?? null
+
+// The signature picked: it follows the sender, but a saved draft keeps the
+// one it was saved with until its sender changes.
+export function useSenderSignature(mailboxes: Parameters<typeof mailboxSignature>[0], from: string, draft?: { from: string; signatureId: number | null }) {
+  const fromSignature = mailboxSignature(mailboxes, from)
+  const [signatureId, setSignatureId] = useState<number | null>(draft ? draft.signatureId : fromSignature)
+  const keptFor = useRef(draft?.from)
+  useEffect(() => {
+    if (from === keptFor.current) return
+    keptFor.current = undefined
+    setSignatureId(fromSignature)
+  }, [from, fromSignature])
+  return [signatureId, setSignatureId] as const
+}

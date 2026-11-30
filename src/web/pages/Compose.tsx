@@ -1,14 +1,14 @@
-import { Alert, Button, Group, Paper, SimpleGrid, Skeleton, Stack, Text, TextInput } from '@mantine/core'
+import { Alert, Button, Group, Paper, SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { IconPencilPlus } from '@tabler/icons-react'
-import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
-import { api, call, errorText } from '../api'
-import { loadDraft, removeDraft, useDraftSaving, type LoadedDraft } from '../drafts'
-import { fmt, useAction, useScope } from '../hooks'
+import { api, call } from '../api'
+import { removeDraft, useDraftSaving, type LoadedDraft } from '../drafts'
+import { useAction, useScope } from '../hooks'
+import { DraftConflict, DraftStatus, LoadDraft, MissingFiles } from '../components/drafts'
 import { AiAssist, BodyEditor, TemplatePicker, type BodyFormat } from '../components/editor'
-import { Attachments, SignatureSelect, attachmentsFit, mailboxSignature, toPicks, useSignatureInBody, type PickedFile } from '../components/files'
+import { Attachments, SignatureSelect, attachmentsFit, toPicks, useSenderSignature, useSignatureInBody, type PickedFile } from '../components/files'
 import { FromSelect, initialSender } from '../components/mail'
 import { useTab, useTabTitle } from '../components/tabs'
 import { PageHeader, confirm } from '../components/ui'
@@ -95,22 +95,24 @@ type EditorProps = {
 }
 
 function SavedDraft({ id, ...props }: EditorProps & { id: string }) {
-  // Read afresh each time it is opened, even again right away.
-  const [opened] = useState(() => crypto.randomUUID())
-  const { data, error } = useQuery({
-    queryKey: ['draft', id, opened],
-    queryFn: () => loadDraft(id),
-    gcTime: 0,
-    staleTime: Infinity,
-    refetchOnWindowFocus: false,
-  })
-  // Only the first answer counts: another must not replace what is being
-  // written (picking another domain resets every query).
-  const [draft, setDraft] = useState<LoadedDraft | null>(null)
-  if (data && !draft) setDraft(data)
-  if (draft) return <Editor draft={draft} {...props} />
-  if (error) return <Text c="red">{errorText(error)}</Text>
-  return <Skeleton h={240} />
+  return (
+    <LoadDraft id={id}>
+      {(draft) =>
+        draft.replyTo === null ? (
+          <Editor draft={draft} {...props} />
+        ) : (
+          <Paper withBorder p="lg">
+            <Text size="sm">
+              This draft is a reply.{' '}
+              <Text component={Link} to={`/mail/${draft.replyTo}?draft=${id}`} c="brand" size="sm">
+                Open it with the email it answers →
+              </Text>
+            </Text>
+          </Paper>
+        )
+      }
+    </LoadDraft>
+  )
 }
 
 // An email to anyone, from any mailbox of the picked domain (of any domain
@@ -129,8 +131,6 @@ function Editor({ draft, onFirstSave, onSent, onDone, onReload, onCopied }: Edit
   const [format, setFormat] = useState<BodyFormat>(draft?.format ?? 'text')
   const [from, setFrom] = useState(draft?.from ?? '')
   const [files, setFiles] = useState<PickedFile[]>(draft?.files ?? [])
-  const [signatureId, setSignatureId] = useState<number | null>(draft?.signatureId ?? null)
-  const [missingFiles, setMissingFiles] = useState(draft?.missingFiles ?? 0)
 
   // Once saved, it keeps its sender while another domain is picked.
   const [keepsSender, setKeepsSender] = useState(Boolean(draft))
@@ -140,15 +140,7 @@ function Editor({ draft, onFirstSave, onSent, onDone, onReload, onCopied }: Edit
   useEffect(() => {
     if (mailboxes.length && !mailboxes.some((m) => m.address === from)) setFrom(initialSender(mailboxes, prefill.from))
   }, [from, mailboxes, prefill])
-  // Each mailbox starts with its own signature; a saved draft has the one it
-  // was saved with, until its sender changes.
-  const fromSignature = mailboxSignature(mailboxes, from)
-  const keptFor = useRef(draft?.from)
-  useEffect(() => {
-    if (from === keptFor.current) return
-    keptFor.current = undefined
-    setSignatureId(fromSignature)
-  }, [from, fromSignature])
+  const [signatureId, setSignatureId] = useSenderSignature(mailboxes, from, draft)
   const sigBody = useSignatureInBody(
     signatureId,
     { body: form.message, format },
@@ -190,22 +182,11 @@ function Editor({ draft, onFirstSave, onSent, onDone, onReload, onCopied }: Edit
       ),
     { invalidate: [['sent-list'], ['stats'], ['drafts']], success: 'Sent' },
   )
-  const [sending, setSending] = useState(false)
-  const busy = useRef(false)
+  const { sending } = saving
   const submit = async () => {
-    if (!fits || busy.current || saving.conflict) return
-    busy.current = true
-    setSending(true)
-    // A save arriving after it was sent would bring the draft back.
-    await saving.stop()
-    const result = await send.mutateAsync().catch((err: unknown) => {
-      saving.checkRefusal(err)
-      return null
-    })
-    if (result) return onSent(result.mailId, from)
-    saving.resume()
-    busy.current = false
-    setSending(false)
+    if (!fits) return
+    const result = await saving.sendWith(() => send.mutateAsync(undefined))
+    if (result) onSent(result.mailId, from)
   }
 
   const remove = useAction(() => removeDraft(id), { invalidate: [['drafts']], success: 'Draft deleted' })
@@ -213,43 +194,13 @@ function Editor({ draft, onFirstSave, onSent, onDone, onReload, onCopied }: Edit
     if (await confirm('Discard this draft?', 'What you wrote is deleted for good.', { danger: true, label: 'Discard' })) remove.mutate(undefined)
   }
 
-  const copy = useAction(saving.keepCopy, { success: 'Saved as a separate draft' })
-  const keepCopy = () => copy.mutate(undefined, { onSuccess: (copyId) => onCopied(copyId, id) })
-  const letGo = async () => {
-    await saving.letGo()
-    if (saving.conflict === 'gone') onDone(from)
-    else onReload(id)
-  }
-
   return (
     <>
-      {saving.conflict && (
-        <Alert color="yellow" title={saving.conflict === 'gone' ? 'This draft was sent or deleted elsewhere' : 'This draft was changed elsewhere'}>
-          <Stack gap="sm">
-            <Text size="sm">
-              {saving.conflict === 'gone'
-                ? 'What you see here is no longer saved. Check Sent before sending it again.'
-                : 'Your latest changes here are not saved, so that neither version is lost.'}
-            </Text>
-            <Group gap="xs">
-              <Button size="xs" onClick={keepCopy} loading={copy.isPending}>
-                Keep mine as a separate draft
-              </Button>
-              <Button size="xs" variant="default" onClick={letGo} disabled={copy.isPending}>
-                {saving.conflict === 'gone' ? 'Discard mine' : 'Discard mine and show the other'}
-              </Button>
-            </Group>
-          </Stack>
-        </Alert>
-      )}
+      <DraftConflict saving={saving} onCopied={(copyId) => onCopied(copyId, id)} onReload={() => onReload(id)} onGone={() => onDone(from)} />
       {session && !session.canEmail && (
         <Alert color="yellow">Sending is not set up: add the send_email binding named EMAIL (wrangler.jsonc).</Alert>
       )}
-      {missingFiles > 0 && (
-        <Alert color="yellow" withCloseButton onClose={() => setMissingFiles(0)}>
-          {missingFiles === 1 ? 'A file on this draft is' : `${missingFiles} files on this draft are`} no longer in the library and will not be sent.
-        </Alert>
-      )}
+      <MissingFiles count={draft?.missingFiles ?? 0} />
       <Paper withBorder p="lg" component="form" onSubmit={(e) => (e.preventDefault(), submit())}>
         <Stack>
           <FromSelect mailboxes={mailboxes} value={from} onChange={setFrom} />
@@ -291,13 +242,7 @@ function Editor({ draft, onFirstSave, onSent, onDone, onReload, onCopied }: Edit
             <Button variant="default" onClick={saving.saveNow} loading={saving.saving && !sending} disabled={!saving.dirty || sending || saving.conflict !== null}>
               Save draft
             </Button>
-            <Text size="xs" c={saving.dirty && saving.error ? 'red' : 'dimmed'} role="status">
-              {saving.dirty && saving.error
-                ? `Draft not saved: ${saving.error}`
-                : saving.saved && !saving.dirty && !saving.conflict && saving.savedAt
-                  ? `Draft saved ${fmt(saving.savedAt)}`
-                  : '⌘/Ctrl + Enter to send'}
-            </Text>
+            <DraftStatus saving={saving} />
             {(saving.saved || written) && !saving.conflict && (
               <Button variant="subtle" color="red" ml="auto" onClick={discard} loading={remove.isPending} disabled={sending}>
                 Discard

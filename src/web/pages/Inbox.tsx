@@ -1,4 +1,4 @@
-import { ActionIcon, Alert, Box, Button, Center, Checkbox, CloseButton, Group, Loader, Menu, Skeleton, Text, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
+import { ActionIcon, Alert, Box, Button, Center, Checkbox, Group, Loader, Menu, Skeleton, Text, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
 import { useDebouncedValue, useHotkeys } from '@mantine/hooks'
 import {
   IconArchive,
@@ -19,11 +19,12 @@ import {
 } from '@tabler/icons-react'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { MouseEvent, ReactNode } from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { api, call, errorText } from '../api'
 import { fmt, fmtFull, useAction, useDomainName, useScope, type Session } from '../hooks'
-import { Composer, MailBody, type ReplyDraft } from '../components/mail'
+import { MailBody } from '../components/mail'
+import { Replies } from '../components/reply'
 import { useTab, useTabTitle } from '../components/tabs'
 import { DeliveryBadge, ListPanel, ListRow, MailboxFilter, MasterDetail, PageHeader, confirm } from '../components/ui'
 import classes from '../dashboard.module.css'
@@ -65,7 +66,10 @@ export function InboxPage() {
   })
   const counts = list.data?.pages[0]?.counts
   const items = list.data?.pages.flatMap((p) => p.items) ?? []
-  const suffix = params.toString() ? `?${params}` : ''
+  // ?draft= is of one email (from Drafts), not of the list.
+  const listParams = new URLSearchParams(params)
+  listParams.delete('draft')
+  const suffix = listParams.size ? `?${listParams}` : ''
 
   // Ticked emails, for deleting together. Only rows on screen count, so nothing
   // the list no longer shows can be deleted unseen.
@@ -81,7 +85,7 @@ export function InboxPage() {
       return next
     })
   const removeMany = useAction((ids: number[]) => call(api.mail['bulk-delete'].$post({ json: { ids } })), {
-    invalidate: [['mail-list'], ['stats']],
+    invalidate: [['mail-list'], ['stats'], ['drafts']],
     success: ({ deleted }) => `Deleted ${deleted} ${deleted === 1 ? 'email' : 'emails'}`,
   })
   const updateMany = useAction(
@@ -265,7 +269,7 @@ export function InboxPage() {
         backTo={`/mail${suffix}`}
         detail={
           selected && session ? (
-            <MailDetail key={selected} id={selected} session={session} listSuffix={suffix} domainName={domainName} showDomain={!domainId} onGone={afterGone} />
+            <MailDetail key={selected} id={selected} draftId={params.get('draft')} session={session} listSuffix={suffix} domainName={domainName} showDomain={!domainId} onGone={afterGone} />
           ) : null
         }
       />
@@ -346,6 +350,7 @@ function MailRow({ mail: m, to, active, showMailbox, check }: { mail: Row; to: s
 
 function MailDetail({
   id,
+  draftId,
   session,
   listSuffix,
   domainName,
@@ -353,6 +358,8 @@ function MailDetail({
   onGone,
 }: {
   id: number
+  // The draft of a reply to show.
+  draftId: string | null
   session: Session
   listSuffix: string
   domainName: (id: number) => string
@@ -364,7 +371,6 @@ function MailDetail({
   const tab = useTab()
   const { pathname } = useLocation()
   const [replying, setReplying] = useState(false)
-  const replyRef = useRef<HTMLDivElement>(null)
   const detail = useQuery({ queryKey: ['mail', id], queryFn: () => call(api.mail[':id'].$get({ param: { id: String(id) } })) })
 
   // Opening an unread email marks it read on the server; refresh the counts.
@@ -375,19 +381,11 @@ function MailDetail({
       client.invalidateQueries({ queryKey: ['session'] })
     }
   }, [markedRead, client])
-  useEffect(() => {
-    if (replying) replyRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }, [replying])
-
   const param = { id: String(id) }
   const refresh = { invalidate: [['mail', id], ['mail-list'], ['stats']] }
   const patch = useAction(
     (json: { read?: boolean; archived?: boolean }) => call(api.mail[':id'].$patch({ param, json })),
     refresh,
-  )
-  const reply = useAction(
-    ({ archive, ...draft }: ReplyDraft & { archive: boolean }) => call(api.mail[':id'].reply.$post({ param, json: { ...draft, archive } })),
-    { ...refresh, success: 'Reply sent' },
   )
   const block = useAction(
     async (address: string) => {
@@ -396,7 +394,7 @@ function MailDetail({
     },
     { ...refresh, invalidate: [...refresh.invalidate, ['block-rules']], success: 'Sender blocked: their mail now goes to Archived' },
   )
-  const remove = useAction(() => call(api.mail[':id'].$delete({ param })), { invalidate: [['mail-list'], ['stats']], success: 'Deleted' })
+  const remove = useAction(() => call(api.mail[':id'].$delete({ param })), { invalidate: [['mail-list'], ['stats'], ['drafts']], success: 'Deleted' })
 
   useTabTitle(detail.data && (detail.data.mail.subject || '(no subject)'))
 
@@ -540,23 +538,15 @@ function MailDetail({
           <MailBody key={mail.id} mail={mail} />
         </div>
 
-        {canReply && replying && (
-          <div ref={replyRef} className={classes.readBody} style={{ borderTop: '1px solid var(--mantine-color-default-border)', paddingTop: 16 }}>
-            <Group justify="flex-end" mb={4}>
-              <CloseButton aria-label="Close reply" onClick={() => setReplying(false)} />
-            </Group>
-            <Composer
-              heading={`Reply to ${replyAddress}`}
-              placeholder="Quotes their email and threads in their mail app."
-              mailboxes={senders}
-              defaultFrom={mail.mailbox}
-              aiContext={`From: ${mail.fromAddr}\nSubject: ${mail.subject}\n\n${mail.text ?? ''}`}
-              actions={[
-                { label: 'Send reply', primary: true, send: (draft) => reply.mutateAsync({ ...draft, archive: false }).then(() => setReplying(false)) },
-                { label: 'Send and archive', send: (draft) => reply.mutateAsync({ ...draft, archive: true }).then(leave) },
-              ]}
-            />
-          </div>
+        {incoming && (
+          <Replies
+            mail={mail}
+            senders={senders}
+            replying={replying}
+            onClose={() => setReplying(false)}
+            onSent={(archived) => archived && leave()}
+            wanted={draftId}
+          />
         )}
 
         {related.length > 0 && (
