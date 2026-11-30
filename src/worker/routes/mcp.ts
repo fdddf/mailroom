@@ -26,6 +26,7 @@ import { RECIPIENT_STATES, cancelBroadcast, deliveryCounts, footerText, listReci
 import { ensureSegments, importContacts, segmentNamesOf } from '../lib/contacts'
 import { emailConfigured, resolveSender, sendMail } from '../lib/mailer'
 import { htmlToText, isEmail, parseAddressList } from '../lib/text'
+import { optionalFields } from '../lib/validate'
 import { getDb } from '../db'
 import { oauthGrant } from '../db/schema'
 import { mcpPathDomain, verifyAccessToken, wwwAuthenticate } from '../lib/oauth'
@@ -503,8 +504,8 @@ const register = (mcp: McpServer, x: Ctx) => {
         inputSchema: {
           id: broadcastId,
           segment: z.string().trim().min(1).optional().describe('Segment name'),
-          ...Object.fromEntries(Object.entries(draftFields).map(([k, v]) => [k, v.optional()])),
-        } as { id: typeof broadcastId; segment: z.ZodOptional<z.ZodString> } & { [K in keyof typeof draftFields]: z.ZodOptional<(typeof draftFields)[K]> },
+          ...optionalFields(draftFields),
+        },
         annotations: { destructiveHint: false, idempotentHint: true },
       },
       async ({ id, segment: name, from, ...b }) => {
@@ -515,10 +516,16 @@ const register = (mcp: McpServer, x: Ctx) => {
         if (name && !seg) return unknownSegment(x, name)
         const sender = from ? await resolveSender(x.db, { address: from, domainId: x.domain.id }) : undefined
         if (from && !sender) return fail('unknown_sender', `${from} is not a mailbox of ${x.domain.name}`)
-        const set = Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined))
+        const set = {
+          ...Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined)),
+          ...(seg && { segmentId: seg.id }),
+          ...(sender && { fromAddr: sender.email }),
+          ...(b.subject && !b.name && row.name === row.subject && { name: b.subject }),
+        }
+        if (!Object.keys(set).length) return fail('nothing_to_update', 'Give at least one field to change')
         const [updated] = await x.db
           .update(broadcast)
-          .set({ ...set, ...(seg && { segmentId: seg.id }), ...(sender && { fromAddr: sender.email }), ...(b.subject && !b.name && row.name === row.subject && { name: b.subject }) })
+          .set(set)
           .where(and(eq(broadcast.id, id), eq(broadcast.status, 'draft')))
           .returning()
         if (!updated) return fail('not_a_draft', `Broadcast ${id} is no longer a draft`)

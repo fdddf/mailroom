@@ -44,7 +44,7 @@ export const templateRoutes = new Hono<AppEnv>()
   })
   // Sharing it is kept as it was unless `shared` says otherwise; making a
   // shared one domain-only puts it in the picked domain.
-  .patch('/:id', validate('param', idParam), validate('json', input.partial({ shared: true })), async (c) => {
+  .patch('/:id', validate('param', idParam), validate('json', input.extend({ shared: z.boolean().optional() })), async (c) => {
     const { shared, ...values } = c.req.valid('json')
     const rows = await c.var.db
       .update(template)

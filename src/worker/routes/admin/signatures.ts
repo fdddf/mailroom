@@ -44,7 +44,7 @@ export const signatureRoutes = new Hono<AppEnv>()
     return c.json({ id: row!.id })
   })
   // As for templates: sharing stays as it was unless `shared` says otherwise.
-  .patch('/:id', validate('param', idParam), validate('json', input.partial({ shared: true })), async (c) => {
+  .patch('/:id', validate('param', idParam), validate('json', input.extend({ shared: z.boolean().optional() })), async (c) => {
     const { shared, ...values } = c.req.valid('json')
     const rows = await c.var.db
       .update(signature)

@@ -8,7 +8,7 @@ import { AI_KINDS, BODY_FORMATS, aiProvider, type AiProvider } from '../../db/sc
 import type { AppEnv } from '../../env'
 import { DEFAULT_MODELS, DRAFT_PURPOSES, draftEmail, testProvider } from '../../lib/ai'
 import { decryptSecret, encryptSecret } from '../../lib/crypto'
-import { emptyBody, validate } from '../../lib/validate'
+import { emptyBody, optionalFields, validate } from '../../lib/validate'
 import { idParam } from './shared'
 
 // The key itself never leaves the server.
@@ -69,22 +69,21 @@ export const aiRoutes = new Hono<AppEnv>()
     return c.json(view(row!))
   })
 
-  // Leaving the key out keeps the stored one.
-  .patch('/providers/:id', validate('param', idParam), validate('json', providerInput.partial().extend({ isDefault: z.literal(true).optional() })), async (c) => {
+  // What is left out stays as it is, the stored key included.
+  .patch('/providers/:id', validate('param', idParam), validate('json', z.object({ ...optionalFields(providerInput.shape), isDefault: z.literal(true).optional() })), async (c) => {
     const { id } = c.req.valid('param')
     const { apiKey, isDefault, ...rest } = c.req.valid('json')
     const db = c.var.db
     const row = await db.query.aiProvider.findFirst({ where: eq(aiProvider.id, id) })
     if (!row) return c.json({ error: 'not_found' }, 404)
     const kind = rest.kind ?? row.kind
-    await db
-      .update(aiProvider)
-      .set({
-        ...rest,
-        ...(rest.model === '' && { model: DEFAULT_MODELS[kind] }),
-        ...(apiKey && { apiKey: await encryptSecret(c.env.ADMIN_PASSWORD!, apiKey) }),
-      })
-      .where(eq(aiProvider.id, id))
+    const changes = {
+      ...rest,
+      ...(rest.model === '' && { model: DEFAULT_MODELS[kind] }),
+      ...(apiKey && { apiKey: await encryptSecret(c.env.ADMIN_PASSWORD!, apiKey) }),
+    }
+    // Only making it the default changes none of these.
+    if (Object.keys(changes).length) await db.update(aiProvider).set(changes).where(eq(aiProvider.id, id))
     if (isDefault) {
       await db.batch([
         db.update(aiProvider).set({ isDefault: false }).where(ne(aiProvider.id, id)),
