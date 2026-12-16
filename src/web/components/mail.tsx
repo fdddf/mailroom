@@ -1,10 +1,11 @@
 // Email rendering and picking a sender. Anything from a customer or an email is
 // rendered as text by React; HTML bodies only ever go into a sandboxed iframe
-// (no allow-scripts, no allow-same-origin), with remote images blocked until
-// asked for.
+// without allow-scripts, so nothing in them runs, with remote images blocked
+// until asked for. allow-same-origin lets the dashboard measure the email; never
+// add allow-scripts beside it, as the two together undo the sandbox.
 import { Anchor, Badge, Box, Button, Group, Paper, Select, Stack, Text } from '@mantine/core'
 import { IconLink, IconPaperclip } from '@tabler/icons-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { fmtFull, type Session } from '../hooks'
 import { DeliveryBadge } from './ui'
 import classes from '../dashboard.module.css'
@@ -24,15 +25,83 @@ export type MailView = {
   status: string
 }
 
+function fitFrame(el: HTMLIFrameElement) {
+  const doc = el.contentDocument
+  if (!doc?.body || !el.clientWidth) return
+  // Collapsed while measuring: a document is never shorter than its frame, so
+  // it could not shrink otherwise. Nothing is painted in between, but the
+  // scroll position can be clamped, so it is put back.
+  const scrolled: [Element, number][] = []
+  for (let p = el.parentElement; p; p = p.parentElement) if (p.scrollTop) scrolled.push([p, p.scrollTop])
+  // Twice at most: the new height can add or remove the page's own scrollbar,
+  // and with it change the width the email wraps at.
+  for (let pass = 0; pass < 2; pass++) {
+    const width = el.clientWidth
+    el.style.width = `${el.offsetWidth}px`
+    el.style.height = '0'
+    const height = Math.max(doc.documentElement.scrollHeight, doc.body.scrollHeight)
+    // The frame's border, and the scrollbar of an email wider than the frame.
+    const extra = el.offsetHeight - el.clientHeight + (doc.documentElement.scrollWidth > width ? 16 : 0)
+    el.style.height = `${height + extra}px`
+    el.style.width = ''
+    if (el.clientWidth === width) break
+  }
+  // min-height: 100vh follows the frame, so the email outgrows any height given.
+  const root = doc.documentElement
+  const overflows = () => root.scrollHeight > el.clientHeight + 1
+  if (overflows()) {
+    for (const node of doc.querySelectorAll<HTMLElement>('body, body *')) {
+      if (parseFloat(getComputedStyle(node).minHeight) >= el.clientHeight) node.style.setProperty('min-height', '0', 'important')
+    }
+  }
+  // Whatever still does not fit can be scrolled to rather than cut off.
+  root.style.setProperty('overflow-y', overflows() ? 'auto' : 'hidden', 'important')
+  for (const [p, top] of scrolled) p.scrollTop = top
+}
+
 // srcdoc for HTML we have in hand (sent mail, broadcasts) or a URL served
-// with its own sandbox CSP (received mail).
+// with its own sandbox CSP (received mail). As tall as the email, so the page
+// scrolls and not the frame.
 export function HtmlFrame({ src, html, remoteImages = false }: { src?: string; html?: string | null; remoteImages?: boolean }) {
   const csp = `default-src 'none'; img-src data: ${remoteImages ? 'https:' : ''}; style-src 'unsafe-inline'; font-src data:`
+  const frame = useRef<HTMLIFrameElement>(null)
+
+  // A new width wraps the email differently (and a hidden frame has none).
+  useEffect(() => {
+    const el = frame.current
+    if (!el) return
+    let width = el.clientWidth
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth === width) return
+      width = el.clientWidth
+      fitFrame(el)
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
+  const ready = () => {
+    const el = frame.current
+    const doc = el?.contentDocument
+    if (!el || !doc?.body) return
+    // Emails that size or scroll their own page would hide the real height.
+    const set = (node: HTMLElement, styles: Record<string, string>) => {
+      for (const [name, value] of Object.entries(styles)) node.style.setProperty(name, value, 'important')
+    }
+    set(doc.documentElement, { height: 'auto', 'max-height': 'none', 'overflow-x': 'auto', 'overflow-y': 'hidden' })
+    set(doc.body, { height: 'auto', 'max-height': 'none', overflow: 'visible' })
+    // Lazy images and <details> change the height later on.
+    for (const event of ['load', 'error', 'toggle']) doc.addEventListener(event, () => fitFrame(el), true)
+    fitFrame(el)
+  }
+
   return (
     <iframe
+      ref={frame}
+      onLoad={ready}
       className={classes.frame}
       title="Email content"
-      sandbox="allow-popups allow-popups-to-escape-sandbox"
+      sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
       referrerPolicy="no-referrer"
       src={src}
       srcDoc={

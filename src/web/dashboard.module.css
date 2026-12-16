@@ -65,13 +65,14 @@
   cursor: pointer;
 }
 
+/* The height is only until the email has loaded (HtmlFrame then fits it). */
 .frame {
+  display: block;
   width: 100%;
-  min-height: 380px;
+  height: 380px;
   border: 1px solid var(--mantine-color-default-border);
   border-radius: var(--mantine-radius-md);
   background: #fff;
-  resize: vertical;
 }
 
 /* Sidebar group headings. */
@@ -331,7 +332,7 @@
   padding: 16px 24px 24px;
 }
 .readBody .frame {
-  min-height: 70vh;
+  height: 70vh;
   border: 0;
   border-radius: 0;
 }

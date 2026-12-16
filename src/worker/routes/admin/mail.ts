@@ -245,8 +245,9 @@ export const mailRoutes = new Hono<AppEnv>()
 
   // An email's HTML body, for an <iframe sandbox> in the dashboard. The CSP
   // (including its own `sandbox`) keeps it inert even if opened directly: no
-  // scripts, no forms, no same-origin access, and no remote loads — remote
-  // images (often trackers) only with ?images=1.
+  // scripts, no forms, and no remote loads — remote images (often trackers)
+  // only with ?images=1. allow-same-origin is for the dashboard to measure its
+  // height; it is safe only as long as allow-scripts is not there too.
   .get('/:id/html', validate('param', idParam), async (c) => {
     const { id } = c.req.valid('param')
     const row = await c.var.db.query.mail.findFirst({ columns: { html: true }, where: eq(mail.id, id) })
@@ -261,7 +262,7 @@ export const mailRoutes = new Hono<AppEnv>()
     return c.body(html, 200, {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-store',
-      'Content-Security-Policy': `default-src 'none'; img-src ${images}; style-src 'unsafe-inline'; font-src data:; sandbox allow-popups allow-popups-to-escape-sandbox`,
+      'Content-Security-Policy': `default-src 'none'; img-src ${images}; style-src 'unsafe-inline'; font-src data:; sandbox allow-same-origin allow-popups allow-popups-to-escape-sandbox`,
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
     })
