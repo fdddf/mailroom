@@ -7,6 +7,7 @@ import { api, call } from '../api'
 import { setDomain } from '../domain'
 import { fmt, useScope } from '../hooks'
 import { ListPanel, ListRow, PageHeader } from '../components/ui'
+import { t, tp } from '../i18n'
 
 function Stat({ label, value, icon, to }: { label: string; value: number | undefined; icon: ReactNode; to: string }) {
   return (
@@ -32,16 +33,16 @@ export function OverviewPage() {
 
   const missing = session
     ? [
-        !session.canEmail && 'EMAIL — the send_email binding, to send mail',
-        !session.attachments && 'BUCKET — the R2 binding: attachments of received mail are listed but not kept, and images cannot be uploaded',
+        !session.canEmail && t('EMAIL — the send_email binding, to send mail'),
+        !session.attachments && t('BUCKET — the R2 binding: attachments of received mail are listed but not kept, and images cannot be uploaded'),
       ].filter(Boolean)
     : []
 
   return (
     <Stack>
-      <PageHeader title={domain ? domain.name : 'Overview'} />
+      <PageHeader title={domain ? domain.name : t('Overview')} />
       {missing.length > 0 && (
-        <Alert color="yellow" title="Setup still missing">
+        <Alert color="yellow" title={t('Setup still missing')}>
           {missing.map((m) => (
             <Text key={m as string} size="sm">
               · {m}
@@ -50,33 +51,33 @@ export function OverviewPage() {
         </Alert>
       )}
       {session && !session.domains.length && (
-        <Alert color="blue" title="Welcome to Mailroom">
+        <Alert color="blue" title={t('Welcome to Mailroom')}>
           <Text size="sm" mb="sm">
-            Start by adding a domain. Mailroom then walks you through pointing its mail here and onboarding it for sending.
+            {t('Start by adding a domain. Mailroom then walks you through pointing its mail here and onboarding it for sending.')}
           </Text>
           <Button component={Link} to="/domains" size="xs">
-            Add a domain
+            {t('Add a domain')}
           </Button>
         </Alert>
       )}
       <SimpleGrid cols={{ base: 2, md: 4 }}>
-        <Stat label="Unread mail" value={data?.mail.unread} icon={<IconInbox />} to="/mail?box=unread" />
-        <Stat label="Received in 7 days" value={data?.mail.receivedLast7Days} icon={<IconMailForward />} to="/mail?box=all" />
-        <Stat label="Sent in 30 days" value={data?.mail.sentLast30Days} icon={<IconSend />} to="/sent" />
-        <Stat label="Subscribers" value={data?.subscribers} icon={<IconAddressBook />} to="/contacts" />
+        <Stat label={t('Unread mail')} value={data?.mail.unread} icon={<IconInbox />} to="/mail?box=unread" />
+        <Stat label={t('Received in 7 days')} value={data?.mail.receivedLast7Days} icon={<IconMailForward />} to="/mail?box=all" />
+        <Stat label={t('Sent in 30 days')} value={data?.mail.sentLast30Days} icon={<IconSend />} to="/sent" />
+        <Stat label={t('Subscribers')} value={data?.subscribers} icon={<IconAddressBook />} to="/contacts" />
       </SimpleGrid>
       <SimpleGrid cols={{ base: 1, md: domainId ? 1 : 2 }}>
         <Stack gap="xs">
-          <Title order={4}>Unread mail</Title>
-          <ListPanel empty="No unread mail" loading={!data}>
+          <Title order={4}>{t('Unread mail')}</Title>
+          <ListPanel empty={t('No unread mail')} loading={!data}>
             {(data?.recentMail ?? []).map((m) => (
-              <ListRow key={m.id} to={`/mail/${m.id}`} unread who={m.fromAddr} date={m.createdAt} meta={[m.subject || '(no subject)', `to ${m.mailbox}`].join(' · ')} />
+              <ListRow key={m.id} to={`/mail/${m.id}`} unread who={m.fromAddr} date={m.createdAt} meta={[m.subject || t('(no subject)'), t('to {address}', { address: m.mailbox! })].join(' · ')} />
             ))}
           </ListPanel>
         </Stack>
         {!domainId && (data?.domains.length ?? 0) > 0 && (
           <Stack gap="xs">
-            <Title order={4}>Domains</Title>
+            <Title order={4}>{t('Domains')}</Title>
             <Paper withBorder style={{ overflowX: 'auto' }}>
               <Table verticalSpacing="xs" highlightOnHover>
                 <Table.Tbody>
@@ -87,11 +88,12 @@ export function OverviewPage() {
                           {d.name}
                         </Text>
                         <Text size="xs" c="dimmed">
-                          {d.mailboxes} mailbox{d.mailboxes === 1 ? '' : 'es'}
-                          {d.lastReceived ? ` · last mail ${fmt(d.lastReceived)}` : ' · no mail yet'}
+                          {tp(d.mailboxes, '{count} mailbox', '{count} mailboxes')}
+                          {' · '}
+                          {d.lastReceived ? t('last mail {date}', { date: fmt(d.lastReceived) }) : t('no mail yet')}
                         </Text>
                       </Table.Td>
-                      <Table.Td ta="right">{d.unread > 0 && <Badge>{d.unread} unread</Badge>}</Table.Td>
+                      <Table.Td ta="right">{d.unread > 0 && <Badge>{t('{count} unread', { count: d.unread })}</Badge>}</Table.Td>
                     </Table.Tr>
                   ))}
                 </Table.Tbody>

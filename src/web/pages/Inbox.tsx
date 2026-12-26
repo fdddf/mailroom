@@ -28,15 +28,16 @@ import { Replies } from '../components/reply'
 import { useTab, useTabTitle } from '../components/tabs'
 import { DeliveryBadge, ListPanel, ListRow, MailboxFilter, MasterDetail, PageHeader, confirm } from '../components/ui'
 import classes from '../dashboard.module.css'
+import { locale, t, tp } from '../i18n'
 
 type Box = 'inbox' | 'unread' | 'archived' | 'all'
 const bareAddress = (s: string) => (s.match(/<([^>]+)>/)?.[1] ?? s).trim().toLowerCase()
 
 const BOXES: [Box, string][] = [
-  ['inbox', 'Inbox'],
-  ['unread', 'Unread'],
-  ['archived', 'Archived'],
-  ['all', 'All'],
+  ['inbox', t('Inbox')],
+  ['unread', t('Unread')],
+  ['archived', t('Archived')],
+  ['all', t('All')],
 ]
 
 export function InboxPage() {
@@ -86,13 +87,13 @@ export function InboxPage() {
     })
   const removeMany = useAction((ids: number[]) => call(api.mail['bulk-delete'].$post({ json: { ids } })), {
     invalidate: [['mail-list'], ['stats'], ['drafts']],
-    success: ({ deleted }) => `Deleted ${deleted} ${deleted === 1 ? 'email' : 'emails'}`,
+    success: ({ deleted }) => tp(deleted, 'Deleted {count} email', 'Deleted {count} emails'),
   })
   const updateMany = useAction(
     (v: { ids: number[]; read?: boolean; archived?: boolean }) => call(api.mail['bulk-update'].$post({ json: v })),
     {
       invalidate: [['mail-list'], ['stats']],
-      success: ({ updated }) => `Updated ${updated} ${updated === 1 ? 'email' : 'emails'}`,
+      success: ({ updated }) => tp(updated, 'Updated {count} email', 'Updated {count} emails'),
     },
   )
   // Archiving or moving back hides the rows from this box, so clear the selection.
@@ -100,8 +101,8 @@ export function InboxPage() {
     updateMany.mutate({ ids: picked, ...patch }, { onSuccess: () => patch.archived !== undefined && setTicked(new Set()) })
   const pickWhere = (test: (m: (typeof items)[number]) => boolean) => setTicked(new Set(items.filter(test).map((m) => m.id)))
   const deletePicked = async () => {
-    const title = `Delete ${picked.length} ${picked.length === 1 ? 'email' : 'emails'}?`
-    if (!(await confirm(title, 'They and their attachments are removed for good.', { danger: true, label: 'Delete' }))) return
+    const title = tp(picked.length, 'Delete {count} email?', 'Delete {count} emails?')
+    if (!(await confirm(title, t('They and their attachments are removed for good.'), { danger: true, label: t('Delete') }))) return
     removeMany.mutate(picked, {
       onSuccess: () => {
         setTicked(new Set())
@@ -144,13 +145,13 @@ export function InboxPage() {
               {mailbox ? ` — ${mailbox}` : ''}
             </Text>
             <Text size="xs" c="dimmed">
-              {total === undefined ? ' ' : `${total} ${total === 1 ? 'message' : 'messages'}`}
+              {total === undefined ? ' ' : tp(total, '{count} message', '{count} messages')}
             </Text>
           </div>
           <Group gap={2} wrap="nowrap">
             <Menu position="bottom-end" withinPortal>
               <Menu.Target>
-                <ActionIcon variant="subtle" color="gray" aria-label="Choose a box" title="Choose a box">
+                <ActionIcon variant="subtle" color="gray" aria-label={t('Choose a box')} title={t('Choose a box')}>
                   <IconFilter size={18} />
                 </ActionIcon>
               </Menu.Target>
@@ -164,52 +165,52 @@ export function InboxPage() {
             </Menu>
             <Menu position="bottom-end" withinPortal>
               <Menu.Target>
-                <ActionIcon variant="subtle" color="gray" aria-label="Select" title="Select">
+                <ActionIcon variant="subtle" color="gray" aria-label={t('Select')} title={t('Select')}>
                   <IconChecks size={18} />
                 </ActionIcon>
               </Menu.Target>
               <Menu.Dropdown>
-                <Menu.Item onClick={() => pickWhere(() => true)}>{list.hasNextPage ? `All ${items.length} loaded` : 'All'}</Menu.Item>
-                <Menu.Item onClick={() => pickWhere((m) => !m.readAt)}>Unread</Menu.Item>
-                <Menu.Item onClick={() => pickWhere((m) => !!m.readAt)}>Read</Menu.Item>
+                <Menu.Item onClick={() => pickWhere(() => true)}>{list.hasNextPage ? t('All {count} loaded', { count: items.length }) : t('All')}</Menu.Item>
+                <Menu.Item onClick={() => pickWhere((m) => !m.readAt)}>{t('Unread')}</Menu.Item>
+                <Menu.Item onClick={() => pickWhere((m) => !!m.readAt)}>{t('Read')}</Menu.Item>
                 <Menu.Item disabled={!picked.length} onClick={() => setTicked(new Set())}>
-                  None
+                  {t('None')}
                 </Menu.Item>
               </Menu.Dropdown>
             </Menu>
           </Group>
         </Group>
-        <TextInput size="xs" radius="xl" leftSection={<IconSearch size={14} />} placeholder="Search" value={q} onChange={(e) => setQ(e.currentTarget.value)} />
+        <TextInput size="xs" radius="xl" leftSection={<IconSearch size={14} />} placeholder={t('Search')} value={q} onChange={(e) => setQ(e.currentTarget.value)} />
         {picked.length > 0 && (
           <Group justify="space-between" wrap="nowrap" mt={8}>
             <Group gap={6} wrap="nowrap">
               <Checkbox
                 size="xs"
-                aria-label="Select all"
+                aria-label={t('Select all')}
                 checked={allPicked}
                 indeterminate={!allPicked}
                 onChange={() => setTicked(new Set(allPicked ? [] : items.map((m) => m.id)))}
               />
-              <Text size="xs">{picked.length} selected</Text>
+              <Text size="xs">{t('{count} selected', { count: picked.length })}</Text>
             </Group>
             <Group gap={2} wrap="nowrap">
-              <ActionIcon variant="subtle" color="gray" title="Mark as read" aria-label="Mark as read" loading={updateMany.isPending} onClick={() => updatePicked({ read: true })}>
+              <ActionIcon variant="subtle" color="gray" title={t('Mark as read')} aria-label={t('Mark as read')} loading={updateMany.isPending} onClick={() => updatePicked({ read: true })}>
                 <IconMailOpened size={16} />
               </ActionIcon>
-              <ActionIcon variant="subtle" color="gray" title="Mark as unread" aria-label="Mark as unread" loading={updateMany.isPending} onClick={() => updatePicked({ read: false })}>
+              <ActionIcon variant="subtle" color="gray" title={t('Mark as unread')} aria-label={t('Mark as unread')} loading={updateMany.isPending} onClick={() => updatePicked({ read: false })}>
                 <IconMail size={16} />
               </ActionIcon>
               <ActionIcon
                 variant="subtle"
                 color="gray"
-                title={box === 'archived' ? 'Move to inbox' : 'Archive'}
-                aria-label={box === 'archived' ? 'Move to inbox' : 'Archive'}
+                title={box === 'archived' ? t('Move to inbox') : t('Archive')}
+                aria-label={box === 'archived' ? t('Move to inbox') : t('Archive')}
                 loading={updateMany.isPending}
                 onClick={() => updatePicked({ archived: box !== 'archived' })}
               >
                 {box === 'archived' ? <IconInbox size={16} /> : <IconArchive size={16} />}
               </ActionIcon>
-              <ActionIcon variant="subtle" color="red" title="Delete" aria-label="Delete" loading={removeMany.isPending} onClick={deletePicked}>
+              <ActionIcon variant="subtle" color="red" title={t('Delete')} aria-label={t('Delete')} loading={removeMany.isPending} onClick={deletePicked}>
                 <IconTrash size={16} />
               </ActionIcon>
             </Group>
@@ -223,7 +224,7 @@ export function InboxPage() {
           </Center>
         ) : items.length === 0 ? (
           <Text c="dimmed" size="sm" ta="center" p="xl">
-            No mail
+            {t('No mail')}
           </Text>
         ) : (
           items.map((m) => (
@@ -240,7 +241,7 @@ export function InboxPage() {
         {list.hasNextPage && (
           <Center p="sm">
             <Button variant="subtle" size="xs" onClick={() => list.fetchNextPage()} loading={list.isFetchingNextPage}>
-              Load more
+              {t('Load more')}
             </Button>
           </Center>
         )}
@@ -251,20 +252,20 @@ export function InboxPage() {
 
   return (
     <>
-      <PageHeader title="Inbox">
+      <PageHeader title={t('Inbox')}>
         <MailboxFilter mailboxes={mailboxes} value={mailbox} onChange={(v) => setParam('mailbox', v)} />
         <Button component={Link} to={`/compose${mailbox ? `?from=${encodeURIComponent(mailbox)}` : ''}`} leftSection={<IconPencil size={16} />}>
-          Compose
+          {t('Compose')}
         </Button>
       </PageHeader>
       {session && !session.canEmail && (
         <Alert color="yellow" mb="md">
-          <Text size="sm">Sending is not set up: add the send_email binding named EMAIL (wrangler.jsonc). Receiving works without it.</Text>
+          <Text size="sm">{t('Sending is not set up: add the send_email binding named EMAIL (wrangler.jsonc). Receiving works without it.')}</Text>
         </Alert>
       )}
       <MasterDetail
         flush
-        empty="No message selected"
+        empty={t('No message selected')}
         list={listView}
         backTo={`/mail${suffix}`}
         detail={
@@ -291,10 +292,10 @@ const avatarColor = (s: string) => AVATAR[[...s].reduce((h, c) => (h * 31 + c.ch
 const listDate = (iso: string) => {
   const d = new Date(iso)
   const now = new Date()
-  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
   const days = (now.getTime() - d.getTime()) / 86400000
-  if (days < 6) return d.toLocaleDateString([], { weekday: 'short' })
-  return d.toLocaleDateString([], { year: d.getFullYear() === now.getFullYear() ? undefined : '2-digit', month: 'numeric', day: 'numeric' })
+  if (days < 6) return d.toLocaleDateString(locale, { weekday: 'short' })
+  return d.toLocaleDateString(locale, { year: d.getFullYear() === now.getFullYear() ? undefined : '2-digit', month: 'numeric', day: 'numeric' })
 }
 
 function MailRow({ mail: m, to, active, showMailbox, check }: { mail: Row; to: string; active: boolean; showMailbox: boolean; check?: { checked: boolean; onChange: (on: boolean) => void } }) {
@@ -317,7 +318,7 @@ function MailRow({ mail: m, to, active, showMailbox, check }: { mail: Row; to: s
         <span className={classes.rowCheck} onClick={(e) => e.stopPropagation()}>
           <Checkbox
             size="xs"
-            aria-label={`Select email from ${m.fromAddr}`}
+            aria-label={t('Select email from {address}', { address: m.fromAddr })}
             checked={check.checked}
             onClick={(e) => {
               e.preventDefault()
@@ -327,7 +328,7 @@ function MailRow({ mail: m, to, active, showMailbox, check }: { mail: Row; to: s
           />
         </span>
       )}
-      {!m.readAt && <span className={classes.dot} aria-label="Unread" />}
+      {!m.readAt && <span className={classes.dot} aria-label={t('Unread')} />}
       <Group justify="space-between" wrap="nowrap" gap="xs">
         <Text fw={700} size="sm" className={classes.line}>
           {senderName(m.fromAddr)}
@@ -338,10 +339,10 @@ function MailRow({ mail: m, to, active, showMailbox, check }: { mail: Row; to: s
         </Text>
       </Group>
       <Text size="sm" fw={m.readAt ? 400 : 600} className={classes.line}>
-        {m.subject || '(no subject)'}
+        {m.subject || t('(no subject)')}
       </Text>
       <Text size="sm" className={`${classes.dim} ${classes.clamp}`}>
-        {showMailbox && m.mailbox ? `To ${m.mailbox} · ` : ''}
+        {showMailbox && m.mailbox ? `${t('To {address}', { address: m.mailbox })} · ` : ''}
         {m.snippet}
       </Text>
     </UnstyledButton>
@@ -392,11 +393,11 @@ function MailDetail({
       await call(api['block-rules'].$post({ json: { kind: 'address', value: address, shared: false } }))
       await call(api.mail[':id'].$patch({ param, json: { archived: true } }))
     },
-    { ...refresh, invalidate: [...refresh.invalidate, ['block-rules']], success: 'Sender blocked: their mail now goes to Archived' },
+    { ...refresh, invalidate: [...refresh.invalidate, ['block-rules']], success: t('Sender blocked: their mail now goes to Archived') },
   )
-  const remove = useAction(() => call(api.mail[':id'].$delete({ param })), { invalidate: [['mail-list'], ['stats'], ['drafts']], success: 'Deleted' })
+  const remove = useAction(() => call(api.mail[':id'].$delete({ param })), { invalidate: [['mail-list'], ['stats'], ['drafts']], success: t('Deleted') })
 
-  useTabTitle(detail.data && (detail.data.mail.subject || '(no subject)'))
+  useTabTitle(detail.data && (detail.data.mail.subject || t('(no subject)')))
 
   const mail = detail.data?.mail
   const incoming = mail?.direction === 'in'
@@ -409,7 +410,7 @@ function MailDetail({
     patch.mutate({ archived: !mail.archived }, { onSuccess: () => !mail.archived && leave() })
   }
   const del = async () => {
-    if (!(await confirm('Delete this email?', 'It and its attachments are removed for good.', { danger: true, label: 'Delete' }))) return
+    if (!(await confirm(t('Delete this email?'), t('It and its attachments are removed for good.'), { danger: true, label: t('Delete') }))) return
     await remove.mutateAsync()
     leave()
   }
@@ -432,7 +433,7 @@ function MailDetail({
   const replyAddress = mail.replyTo || mail.fromAddr
   // Replies go out from the domain the email came to.
   const senders = session.mailboxes.filter((m) => m.domainId === mail.domainId)
-  const sender = incoming ? mail.fromAddr : mail.mailbox || 'Me'
+  const sender = incoming ? mail.fromAddr : mail.mailbox || t('Me')
   const name = senderName(sender)
 
   return (
@@ -440,11 +441,11 @@ function MailDetail({
       <div className={classes.readToolbar}>
         {incoming && (
           <div className={classes.toolGroup}>
-            <Tool label="Reply (R)" disabled={!session.canEmail} onClick={() => setReplying(true)}>
+            <Tool label={t('Reply (R)')} disabled={!session.canEmail} onClick={() => setReplying(true)}>
               <IconArrowBackUp size={18} />
             </Tool>
             {!session.canEmail && (
-              <Tool label="Reply in your mail app" component="a" href={`mailto:${encodeURIComponent(replyAddress)}`}>
+              <Tool label={t('Reply in your mail app')} component="a" href={`mailto:${encodeURIComponent(replyAddress)}`}>
                 <IconExternalLink size={18} />
               </Tool>
             )}
@@ -452,17 +453,17 @@ function MailDetail({
         )}
         {incoming && (
           <div className={classes.toolGroup}>
-            <Tool label={mail.archived ? 'Move to inbox (E)' : 'Archive (E)'} loading={patch.isPending} onClick={archive}>
+            <Tool label={mail.archived ? t('Move to inbox (E)') : t('Archive (E)')} loading={patch.isPending} onClick={archive}>
               {mail.archived ? <IconInbox size={18} /> : <IconArchive size={18} />}
             </Tool>
-            <Tool label="Delete (⌫)" loading={remove.isPending} onClick={del}>
+            <Tool label={t('Delete (⌫)')} loading={remove.isPending} onClick={del}>
               <IconTrash size={18} />
             </Tool>
             <Tool
-              label="Block sender"
+              label={t('Block sender')}
               loading={block.isPending}
               onClick={async () => {
-                if (!(await confirm(`Block ${bareAddress(mail.fromAddr)}?`, 'This email is archived, and what they send from now on goes straight to Archived, unread-free and silent. Manage rules under Spam filter.', { label: 'Block' }))) return
+                if (!(await confirm(t('Block {address}?', { address: bareAddress(mail.fromAddr) }), t('This email is archived, and what they send from now on goes straight to Archived, unread-free and silent. Manage rules under Spam filter.'), { label: t('Block') }))) return
                 block.mutate(bareAddress(mail.fromAddr), { onSuccess: leave })
               }}
             >
@@ -472,7 +473,7 @@ function MailDetail({
         )}
         {incoming && (
           <div className={classes.toolGroup}>
-            <Tool label="Mark unread (U)" onClick={() => patch.mutate({ read: false })}>
+            <Tool label={t('Mark unread (U)')} onClick={() => patch.mutate({ read: false })}>
               <IconMail size={18} />
             </Tool>
           </div>
@@ -480,19 +481,19 @@ function MailDetail({
         <Box style={{ flex: 1 }} />
         <Menu position="bottom-end" withinPortal>
           <Menu.Target>
-            <ActionIcon variant="subtle" color="gray" aria-label="More">
+            <ActionIcon variant="subtle" color="gray" aria-label={t('More')}>
               <IconDots size={18} />
             </ActionIcon>
           </Menu.Target>
           <Menu.Dropdown>
             {tab && !tab.solo && (
               <Menu.Item leftSection={<IconArrowUpRight size={14} />} onClick={() => tab.openSolo(pathname)}>
-                Open in its own tab
+                {t('Open in its own tab')}
               </Menu.Item>
             )}
             {mail.hasRaw && (
               <Menu.Item leftSection={<IconCode size={14} />} component="a" href={`/api/admin/mail/${mail.id}/raw`} target="_blank" rel="noopener">
-                View source
+                {t('View source')}
               </Menu.Item>
             )}
           </Menu.Dropdown>
@@ -514,7 +515,7 @@ function MailDetail({
                   {!incoming && <DeliveryBadge event={mail.status} />}
                   {mail.archived && (
                     <Text size="xs" c="dimmed">
-                      Archived
+                      {t('Archived')}
                     </Text>
                   )}
                   <Text size="sm" c="dimmed" title={fmtFull(mail.createdAt)}>
@@ -523,12 +524,12 @@ function MailDetail({
                 </Group>
               </Group>
               <Text size="md" style={{ overflowWrap: 'anywhere' }}>
-                {mail.subject || '(no subject)'}
+                {mail.subject || t('(no subject)')}
               </Text>
               <Text size="sm" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
-                {incoming ? `From: ${bareAddress(mail.fromAddr)} · To: ${mail.mailbox}` : `To: ${mail.toAddrs.join(', ')}`}
+                {incoming ? `${t('From: {address}', { address: bareAddress(mail.fromAddr) })} · ${t('To: {address}', { address: mail.mailbox! })}` : t('To: {address}', { address: mail.toAddrs.join(', ') })}
                 {mail.ccAddrs.length ? ` · Cc: ${mail.ccAddrs.join(', ')}` : ''}
-                {mail.replyTo && mail.replyTo !== mail.fromAddr ? ` · Reply-To: ${mail.replyTo}` : ''}
+                {mail.replyTo && mail.replyTo !== mail.fromAddr ? ` · ${t('Reply-To: {address}', { address: mail.replyTo })}` : ''}
               </Text>
             </div>
           </Group>
@@ -552,14 +553,14 @@ function MailDetail({
         {related.length > 0 && (
           <div className={classes.readBody} style={{ borderTop: '1px solid var(--mantine-color-default-border)', paddingTop: 16 }}>
             <Text fw={600} size="sm" mb="xs">
-              Other mail with this person
+              {t('Other mail with this person')}
             </Text>
             <ListPanel empty="">
               {related.map((r) => (
                 <ListRow
                   key={r.id}
                   to={`/mail/${r.id}${listSuffix}`}
-                  who={`${r.direction === 'in' ? 'Received' : 'Sent'} · ${r.subject || '(no subject)'}`}
+                  who={`${r.direction === 'in' ? t('Received') : t('Sent')} · ${r.subject || t('(no subject)')}`}
                   date={r.createdAt}
                   snippet={r.snippet}
                 />
@@ -568,10 +569,10 @@ function MailDetail({
           </div>
         )}
         <Text size="xs" c="dimmed" px={24} pb="md">
-          {incoming ? `Received ${fmtFull(mail.createdAt)}` : `Sent ${fmtFull(mail.createdAt)}`}
-          {mail.mailbox && ` · ${incoming ? 'at' : 'from'} ${mail.mailbox}`}
+          {incoming ? t('Received {date}', { date: fmtFull(mail.createdAt) }) : t('Sent {date}', { date: fmtFull(mail.createdAt) })}
+          {mail.mailbox && ` · ${incoming ? t('at {address}', { address: mail.mailbox }) : t('from {address}', { address: mail.mailbox })}`}
           {showDomain && ` · ${domainName(mail.domainId)}`}
-          {mail.source && mail.source !== 'dashboard' && ` · via ${mail.source}`}
+          {mail.source && mail.source !== 'dashboard' && ` · ${t('via {source}', { source: mail.source })}`}
         </Text>
       </div>
     </div>

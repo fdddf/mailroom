@@ -1,6 +1,7 @@
 import { notifications } from '@mantine/notifications'
 import { MutationCache, QueryCache, QueryClient, useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { ApiError, api, call, errorText } from './api'
+import { locale, t } from './i18n'
 
 // An expired session anywhere sends the whole app back to the login screen,
 // by refetching the session query (whose 401 shows the login form). The
@@ -18,7 +19,7 @@ export const queryClient = new QueryClient({
     onError: (err, _vars, _context, mutation) => {
       onError(err)
       if (!(err instanceof ApiError && err.status === 401) && !mutation.meta?.quiet) {
-        notifications.show({ color: 'red', title: 'Something went wrong', message: errorText(err) })
+        notifications.show({ color: 'red', title: t('Something went wrong'), message: errorText(err) })
       }
     },
   }),
@@ -54,8 +55,8 @@ export const useAction = <TVars, TResult>(
 }
 
 export const fmt = (iso: string) =>
-  new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
-export const fmtFull = (iso: string) => new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })
+  new Date(iso).toLocaleString(locale, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+export const fmtFull = (iso: string) => new Date(iso).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })
 
 // The domain the dashboard is looking at (null: all of them), as the server
 // understood it, and the mailboxes that can send for it.

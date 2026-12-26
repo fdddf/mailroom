@@ -9,6 +9,7 @@ import { fmt, useScope } from '../hooks'
 import { MailCard } from '../components/mail'
 import { useTabTitle } from '../components/tabs'
 import { DeliveryBadge, ListPanel, ListRow, MailboxFilter, MasterDetail, PageHeader } from '../components/ui'
+import { t } from '../i18n'
 
 // One-to-one mail sent from here (replies, compose) and through the API.
 // Broadcasts have their own page.
@@ -32,8 +33,8 @@ export function SentPage() {
 
   const listView = (
     <Stack gap="sm">
-      <TextInput leftSection={<IconSearch size={16} />} placeholder="Search recipient, subject or body" value={q} onChange={(e) => setQ(e.currentTarget.value)} />
-      <ListPanel empty="Nothing sent yet" loading={list.isPending}>
+      <TextInput leftSection={<IconSearch size={16} />} placeholder={t('Search recipient, subject or body')} value={q} onChange={(e) => setQ(e.currentTarget.value)} />
+      <ListPanel empty={t('Nothing sent yet')} loading={list.isPending}>
         {items.map((m) => (
           <ListRow
             key={m.id}
@@ -44,7 +45,7 @@ export function SentPage() {
             meta={
               <Group gap={6} component="span">
                 <DeliveryBadge event={m.status} />
-                {[m.subject || '(no subject)', !mailbox && mailboxes.length > 1 ? `from ${m.mailbox}` : '', m.source.startsWith('api:') ? 'API' : ''].filter(Boolean).join(' · ')}
+                {[m.subject || t('(no subject)'), !mailbox && mailboxes.length > 1 ? t('from {address}', { address: m.mailbox! }) : '', m.source.startsWith('api:') ? 'API' : ''].filter(Boolean).join(' · ')}
               </Group>
             }
             snippet={m.snippet}
@@ -53,7 +54,7 @@ export function SentPage() {
       </ListPanel>
       {list.hasNextPage && (
         <Button variant="default" onClick={() => list.fetchNextPage()} loading={list.isFetchingNextPage}>
-          Load more
+          {t('Load more')}
         </Button>
       )}
       {list.error && <Text c="red" size="sm">{errorText(list.error)}</Text>}
@@ -62,7 +63,7 @@ export function SentPage() {
 
   return (
     <>
-      <PageHeader title="Sent">
+      <PageHeader title={t('Sent')}>
         <MailboxFilter mailboxes={mailboxes} value={mailbox} onChange={(v) => setParams(v ? { mailbox: v } : {})} />
       </PageHeader>
       <MasterDetail list={listView} backTo={`/sent${suffix}`} detail={selected ? <SentDetail key={selected} id={selected} /> : null} />
@@ -72,19 +73,19 @@ export function SentPage() {
 
 function SentDetail({ id }: { id: number }) {
   const { data, isPending, error } = useQuery({ queryKey: ['mail', id], queryFn: () => call(api.mail[':id'].$get({ param: { id: String(id) } })) })
-  useTabTitle(data && (data.mail.subject || '(no subject)'))
+  useTabTitle(data && (data.mail.subject || t('(no subject)')))
   if (isPending) return <Skeleton h={240} />
   if (error) return <Text c="red">{errorText(error)}</Text>
   const { mail } = data
   return (
     <Stack>
       <Title order={3} style={{ overflowWrap: 'anywhere' }}>
-        {mail.subject || '(no subject)'}
+        {mail.subject || t('(no subject)')}
       </Title>
       <MailCard mail={mail} />
       <Text size="xs" c="dimmed">
-        Sent {fmt(mail.createdAt)} from {mail.mailbox}
-        {mail.source && ` · ${mail.source === 'dashboard' ? 'from the dashboard' : `via ${mail.source}`}`}
+        {t('Sent {date} from {address}', { date: fmt(mail.createdAt), address: mail.mailbox! })}
+        {mail.source && ` · ${mail.source === 'dashboard' ? t('from the dashboard') : t('via {source}', { source: mail.source })}`}
       </Text>
     </Stack>
   )

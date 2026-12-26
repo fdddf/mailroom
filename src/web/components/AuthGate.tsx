@@ -1,8 +1,10 @@
-import { Alert, Button, Center, Loader, Paper, PasswordInput, Stack, Text, Title } from '@mantine/core'
+import { Alert, Button, Center, Group, Loader, Paper, PasswordInput, Stack, Text, Title } from '@mantine/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { ApiError, api, call, errorText } from '../api'
 import { useSession } from '../hooks'
+import { t } from '../i18n'
+import { LanguageMenu } from './LanguageMenu'
 
 // Shows the login form until /api/admin/session answers, then the app.
 export function AuthGate({ children }: { children: ReactNode }) {
@@ -19,7 +21,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     if (err instanceof ApiError && err.status === 401) return <Login />
     return (
       <Center h="100vh" p="md">
-        <Alert color="red" title="Could not open Mailroom" maw={480}>
+        <Alert color="red" title={t('Could not open Mailroom')} maw={480}>
           {errorText(err)}
         </Alert>
       </Center>
@@ -55,13 +57,13 @@ function Login() {
           <div>
             <Title order={2}>Mailroom</Title>
             <Text c="dimmed" size="sm">
-              Mail, contacts and broadcasts for your domains
+              {t('Mail, contacts and broadcasts for your domains')}
             </Text>
           </div>
           {/* Lets password managers file the password under a name. */}
           <input type="text" name="username" autoComplete="username" value="admin" readOnly hidden />
           <PasswordInput
-            label="Password"
+            label={t('Password')}
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.currentTarget.value)}
@@ -70,8 +72,11 @@ function Login() {
             autoFocus
           />
           <Button type="submit" loading={busy}>
-            Sign in
+            {t('Sign in')}
           </Button>
+          <Group justify="center">
+            <LanguageMenu />
+          </Group>
         </Stack>
       </Paper>
     </Center>

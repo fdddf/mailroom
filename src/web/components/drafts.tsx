@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { ApiError, errorText } from '../api'
 import { loadDraft, type DraftSaving, type LoadedDraft } from '../drafts'
 import { fmt, useAction } from '../hooks'
+import { t, tp } from '../i18n'
 
 // Loads a draft for an editor. `onMissing` is called if it is gone; without
 // that, it says so.
@@ -36,7 +37,7 @@ export function LoadDraft({ id, children, onMissing }: { id: string; children: (
 // Shown while a draft was changed, sent or deleted elsewhere and what is
 // written here is not saved.
 export function DraftConflict({ saving, onCopied, onReload, onGone }: { saving: DraftSaving; onCopied: (copyId: string) => void; onReload: () => void; onGone: () => void }) {
-  const copy = useAction(saving.keepCopy, { success: 'Saved as a separate draft' })
+  const copy = useAction(saving.keepCopy, { success: t('Saved as a separate draft') })
   if (!saving.conflict) return null
   const gone = saving.conflict === 'gone'
   const letGo = async () => {
@@ -45,17 +46,17 @@ export function DraftConflict({ saving, onCopied, onReload, onGone }: { saving: 
     else onReload()
   }
   return (
-    <Alert color="yellow" title={gone ? 'This draft was sent or deleted elsewhere' : 'This draft was changed elsewhere'}>
+    <Alert color="yellow" title={gone ? t('This draft was sent or deleted elsewhere') : t('This draft was changed elsewhere')}>
       <Stack gap="sm">
         <Text size="sm">
-          {gone ? 'What you see here is no longer saved. Check Sent before sending it again.' : 'Your latest changes here are not saved, so that neither version is lost.'}
+          {gone ? t('What you see here is no longer saved. Check Sent before sending it again.') : t('Your latest changes here are not saved, so that neither version is lost.')}
         </Text>
         <Group gap="xs">
           <Button size="xs" onClick={() => copy.mutate(undefined, { onSuccess: onCopied })} loading={copy.isPending}>
-            Keep mine as a separate draft
+            {t('Keep mine as a separate draft')}
           </Button>
           <Button size="xs" variant="default" onClick={letGo} disabled={copy.isPending}>
-            {gone ? 'Discard mine' : 'Discard mine and show the other'}
+            {gone ? t('Discard mine') : t('Discard mine and show the other')}
           </Button>
         </Group>
       </Stack>
@@ -68,7 +69,7 @@ export function MissingFiles({ count }: { count: number }) {
   if (!count || !shown) return null
   return (
     <Alert color="yellow" withCloseButton onClose={() => setShown(false)}>
-      {count === 1 ? 'A file on this draft is' : `${count} files on this draft are`} no longer in the library and will not be sent.
+      {tp(count, 'A file on this draft is no longer in the library and will not be sent.', '{count} files on this draft are no longer in the library and will not be sent.')}
     </Alert>
   )
 }
@@ -79,10 +80,10 @@ export function DraftStatus({ saving }: { saving: DraftSaving }) {
   return (
     <Text size="xs" c={failed ? 'red' : 'dimmed'} role="status">
       {failed
-        ? `Draft not saved: ${saving.error}`
+        ? t('Draft not saved: {error}', { error: saving.error! })
         : saving.saved && !saving.dirty && !saving.conflict && saving.savedAt
-          ? `Draft saved ${fmt(saving.savedAt)}`
-          : '⌘/Ctrl + Enter to send'}
+          ? t('Draft saved {date}', { date: fmt(saving.savedAt) })
+          : t('⌘/Ctrl + Enter to send')}
     </Text>
   )
 }

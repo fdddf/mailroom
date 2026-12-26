@@ -5,6 +5,7 @@ import { lt } from 'drizzle-orm'
 import type { Db } from '../db'
 import { pendingSubscription } from '../db/schema'
 import { escapeHtml } from './broadcast'
+import { translator, type Locale } from './i18n'
 
 // What the widget on the page is told, and Cloudflare must report back.
 export const TURNSTILE_ACTION = 'subscribe'
@@ -80,14 +81,15 @@ export const turnstileSecretAccepted = async (secret: string) => {
 
 export const confirmUrl = (publicUrl: string, token: string) => `${publicUrl.replace(/\/$/, '')}/c/${token}`
 
-export const confirmationEmail = (brand: string, url: string) => {
-  const name = escapeHtml(brand)
+export const confirmationEmail = (brand: string, url: string, locale: Locale = 'en') => {
+  const t = translator(locale)
+  const ignore = t('If you did not ask for this, ignore this email and you will not hear from us again. The link works for 7 days.')
   return {
-    subject: `Confirm your subscription to ${brand}`,
-    text: `Please confirm that you want to receive emails from ${brand}:\n\n${url}\n\nIf you did not ask for this, ignore this email and you will not hear from us again. The link works for 7 days.`,
-    html: `<p>Please confirm that you want to receive emails from ${name}.</p>
-<p><a href="${escapeHtml(url)}" style="display:inline-block;padding:10px 20px;border-radius:8px;background:#2563eb;color:#fff;font-weight:600;text-decoration:none">Confirm subscription</a></p>
-<p style="font-size:12px;color:#68685f">If you did not ask for this, ignore this email and you will not hear from us again. The link works for 7 days.</p>`,
+    subject: t('Confirm your subscription to {brand}', { brand }),
+    text: `${t('Please confirm that you want to receive emails from {brand}:', { brand })}\n\n${url}\n\n${ignore}`,
+    html: `<p>${escapeHtml(t('Please confirm that you want to receive emails from {brand}.', { brand }))}</p>
+<p><a href="${escapeHtml(url)}" style="display:inline-block;padding:10px 20px;border-radius:8px;background:#2563eb;color:#fff;font-weight:600;text-decoration:none">${escapeHtml(t('Confirm subscription'))}</a></p>
+<p style="font-size:12px;color:#68685f">${escapeHtml(ignore)}</p>`,
   }
 }
 

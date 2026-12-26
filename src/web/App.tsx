@@ -8,12 +8,13 @@ import { BrowserRouter } from 'react-router'
 import { AuthGate } from './components/AuthGate'
 import { Shell } from './components/Shell'
 import { queryClient } from './hooks'
+import { t } from './i18n'
 import { cssVariablesResolver, theme } from './theme'
 
 export default function App() {
   return (
     <MantineProvider theme={theme} cssVariablesResolver={cssVariablesResolver} defaultColorScheme="auto">
-      <ModalsProvider labels={{ confirm: 'Confirm', cancel: 'Cancel' }}>
+      <ModalsProvider labels={{ confirm: t('Confirm'), cancel: t('Cancel') }}>
         <Notifications position="top-right" />
         <QueryClientProvider client={queryClient}>
           <BrowserRouter>

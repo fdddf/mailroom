@@ -32,6 +32,7 @@ import {
   resourceDomain,
   resourceMatches,
 } from '../lib/oauth'
+import { localeOf, translator, type Locale } from '../lib/i18n'
 import { isDomainName } from '../lib/text'
 import { escapeHtml } from './public'
 
@@ -70,8 +71,8 @@ const redirectBack = (c: Context<AppEnv>, redirectUri: string, params: Record<st
   return c.redirect(url.toString(), 302)
 }
 
-const authPage = (title: string, body: string) => `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+const authPage = (locale: Locale, title: string, body: string) => `<!doctype html>
+<html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <title>${escapeHtml(title)} · Mailroom</title>
 <style>body{font:15px/1.55 system-ui,-apple-system,sans-serif;color:#141413;background:#faf9f5;margin:0;padding:10vh 20px}
 main{max-width:440px;margin:auto;background:#fff;border:1px solid #e6e4dc;border-radius:12px;padding:28px}
@@ -93,8 +94,12 @@ const PAGE_HEADERS = {
   'Referrer-Policy': 'no-referrer',
 }
 
-const errorPage = (c: Context<AppEnv>, message: string, status: 400 | 404 = 400) =>
-  c.html(authPage('Cannot sign in', `<h1>This app cannot sign in</h1><p class="err">${escapeHtml(message)}</p><p>Go back to the app and try connecting again.</p>`), status, PAGE_HEADERS)
+const errorPage = (c: Context<AppEnv>, message: string, status: 400 | 404 = 400) => {
+  const locale = localeOf(c)
+  const t = translator(locale)
+  const body = `<h1>${escapeHtml(t('This app cannot sign in'))}</h1><p class="err">${escapeHtml(t(message))}</p><p>${escapeHtml(t('Go back to the app and try connecting again.'))}</p>`
+  return c.html(authPage(locale, t('Cannot sign in'), body), status, PAGE_HEADERS)
+}
 
 // Check an authorization request. Problems with the client or its
 // redirect_uri are shown here (sending anything to an unchecked address
@@ -130,25 +135,34 @@ const consentPage = async (c: Context<AppEnv>, q: AuthRequest, client: OauthClie
   const local = /^(localhost|127\.0\.0\.1|\[::1\])(:|$)/.test(host)
   const hidden = FIELDS.map((k) => (q[k] ? `<input type="hidden" name="${k}" value="${escapeHtml(q[k]!)}">` : '')).join('')
   const name = client.name || host
+  const locale = localeOf(c)
+  const tr = translator(locale)
+  const t = (key: string) => escapeHtml(tr(key))
+  const marked = (value: string) => `<span class="host">${escapeHtml(value)}</span>`
+  // The text first, then the two marked-up values into its placeholders.
+  const intro = t("It will act for you on {domain}, through Mailroom's MCP server. After you approve, you go back to {host}.")
+    .replace('{domain}', () => (locked ? marked(locked.name) : t('the domain you choose')))
+    .replace('{host}', () => marked(host))
   return c.html(
     authPage(
-      `Connect ${name}`,
-      `<h1>Connect ${escapeHtml(name)} to Mailroom?</h1>
-<p>It will act for you on ${locked ? `<span class="host">${escapeHtml(locked.name)}</span>` : 'the domain you choose'}, through Mailroom's MCP server. After you approve, you go back to <span class="host">${escapeHtml(host)}</span>.</p>
-${local ? '<p class="err">This app runs on your own computer (localhost). Only approve it if you started it yourself.</p>' : ''}
-${error ? `<p class="err">${escapeHtml(error)}</p>` : ''}
+      locale,
+      tr('Connect {name}', { name }),
+      `<h1>${escapeHtml(tr('Connect {name} to Mailroom?', { name }))}</h1>
+<p>${intro}</p>
+${local ? `<p class="err">${t('This app runs on your own computer (localhost). Only approve it if you started it yourself.')}</p>` : ''}
+${error ? `<p class="err">${t(error)}</p>` : ''}
 <form method="post" action="/oauth/authorize">${hidden}
 ${
   locked
     ? `<input type="hidden" name="domain" value="${locked.id}">`
-    : `<label for="domain">Domain</label>
+    : `<label for="domain">${t('Domain')}</label>
 <select id="domain" name="domain">${domains.map((d) => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('')}</select>`
 }
-<label>It may</label>
-${scopes.map((s) => `<div class="check"><input type="checkbox" id="s-${s}" name="scopes" value="${s}" checked><label class="check" for="s-${s}" style="margin:0">${escapeHtml(SCOPE_TEXT[s])}</label></div>`).join('')}
-<label for="password">Dashboard password</label>
+<label>${t('It may')}</label>
+${scopes.map((s) => `<div class="check"><input type="checkbox" id="s-${s}" name="scopes" value="${s}" checked><label class="check" for="s-${s}" style="margin:0">${t(SCOPE_TEXT[s])}</label></div>`).join('')}
+<label for="password">${t('Dashboard password')}</label>
 <input type="password" id="password" name="password" autocomplete="current-password" required autofocus>
-<div class="actions"><button class="primary" name="action" value="approve">Approve</button><button name="action" value="deny" formnovalidate>Deny</button></div>
+<div class="actions"><button class="primary" name="action" value="approve">${t('Approve')}</button><button name="action" value="deny" formnovalidate>${t('Deny')}</button></div>
 </form>`,
     ),
     error ? 401 : 200,

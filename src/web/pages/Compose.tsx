@@ -12,6 +12,7 @@ import { Attachments, SignatureSelect, attachmentsFit, toPicks, useSenderSignatu
 import { FromSelect, initialSender } from '../components/mail'
 import { useTab, useTabTitle } from '../components/tabs'
 import { PageHeader, confirm } from '../components/ui'
+import { t } from '../i18n'
 
 // /compose is a new email, prefilled with ?from=&to=&subject=; /compose/<id>
 // is a saved draft. A new email moves to its draft's URL once it is first
@@ -66,18 +67,18 @@ export function ComposePage() {
 
   return (
     <Stack maw={820}>
-      <PageHeader title="Compose">
+      <PageHeader title={t('Compose')}>
         {id && (
           <Button component={Link} to="/compose" variant="default" leftSection={<IconPencilPlus size={16} />}>
-            New email
+            {t('New email')}
           </Button>
         )}
       </PageHeader>
       {sentId && (
         <Alert color="teal" withCloseButton onClose={() => setSentId(null)}>
-          Email sent.{' '}
+          {t('Email sent.')}{' '}
           <Text component={Link} to={`/sent/${sentId}`} c="brand" size="sm">
-            View in Sent →
+            {t('View in Sent →')}
           </Text>
         </Alert>
       )}
@@ -103,9 +104,9 @@ function SavedDraft({ id, ...props }: EditorProps & { id: string }) {
         ) : (
           <Paper withBorder p="lg">
             <Text size="sm">
-              This draft is a reply.{' '}
+              {t('This draft is a reply.')}{' '}
               <Text component={Link} to={`/mail/${draft.replyTo}?draft=${id}`} c="brand" size="sm">
-                Open it with the email it answers →
+                {t('Open it with the email it answers →')}
               </Text>
             </Text>
           </Paper>
@@ -152,7 +153,7 @@ function Editor({ draft, onFirstSave, onSent, onDone, onReload, onCopied }: Edit
   )
   const fits = attachmentsFit(files, session?.attachLimit ?? Infinity)
   const set = (key: keyof typeof form) => (value: string | number) => setForm((f) => ({ ...f, [key]: String(value) }))
-  useTabTitle(form.subject.trim() || '(no subject)')
+  useTabTitle(form.subject.trim() || t('(no subject)'))
 
   const written = form.to !== prefill.to || form.subject !== prefill.subject || Boolean(form.cc) || files.length > 0 || !sigBody.isBlank(form.message)
   const saving = useDraftSaving(
@@ -167,7 +168,7 @@ function Editor({ draft, onFirstSave, onSent, onDone, onReload, onCopied }: Edit
       },
       onClose: () => onDone(from),
       onNewer: () => {
-        notifications.show({ message: 'This draft was changed elsewhere. This is the latest version.' })
+        notifications.show({ message: t('This draft was changed elsewhere. This is the latest version.') })
         onReload(id)
       },
     },
@@ -180,7 +181,7 @@ function Editor({ draft, onFirstSave, onSent, onDone, onReload, onCopied }: Edit
           json: { from: from || undefined, to: form.to, cc: form.cc, subject: form.subject, message: form.message, format, attachments: toPicks(files), draft: saving.seen() },
         }),
       ),
-    { invalidate: [['sent-list'], ['stats'], ['drafts']], success: 'Sent' },
+    { invalidate: [['sent-list'], ['stats'], ['drafts']], success: t('Sent') },
   )
   const { sending } = saving
   const submit = async () => {
@@ -189,26 +190,26 @@ function Editor({ draft, onFirstSave, onSent, onDone, onReload, onCopied }: Edit
     if (result) onSent(result.mailId, from)
   }
 
-  const remove = useAction(() => removeDraft(id), { invalidate: [['drafts']], success: 'Draft deleted' })
+  const remove = useAction(() => removeDraft(id), { invalidate: [['drafts']], success: t('Draft deleted') })
   const discard = async () => {
-    if (await confirm('Discard this draft?', 'What you wrote is deleted for good.', { danger: true, label: 'Discard' })) remove.mutate(undefined)
+    if (await confirm(t('Discard this draft?'), t('What you wrote is deleted for good.'), { danger: true, label: t('Discard') })) remove.mutate(undefined)
   }
 
   return (
     <>
       <DraftConflict saving={saving} onCopied={(copyId) => onCopied(copyId, id)} onReload={() => onReload(id)} onGone={() => onDone(from)} />
       {session && !session.canEmail && (
-        <Alert color="yellow">Sending is not set up: add the send_email binding named EMAIL (wrangler.jsonc).</Alert>
+        <Alert color="yellow">{t('Sending is not set up: add the send_email binding named EMAIL (wrangler.jsonc).')}</Alert>
       )}
       <MissingFiles count={draft?.missingFiles ?? 0} />
       <Paper withBorder p="lg" component="form" onSubmit={(e) => (e.preventDefault(), submit())}>
         <Stack>
           <FromSelect mailboxes={mailboxes} value={from} onChange={setFrom} />
           <SimpleGrid cols={{ base: 1, sm: 2 }}>
-            <TextInput label="To" placeholder="Separate addresses with commas" value={form.to} onChange={(e) => set('to')(e.currentTarget.value)} required />
-            <TextInput label={<>Cc <Text span size="sm" c="dimmed" fw={400}>(optional)</Text></>} placeholder="Separate addresses with commas" value={form.cc} onChange={(e) => set('cc')(e.currentTarget.value)} />
+            <TextInput label={t('To')} placeholder={t('Separate addresses with commas')} value={form.to} onChange={(e) => set('to')(e.currentTarget.value)} required />
+            <TextInput label={<>Cc <Text span size="sm" c="dimmed" fw={400}>{t('(optional)')}</Text></>} placeholder={t('Separate addresses with commas')} value={form.cc} onChange={(e) => set('cc')(e.currentTarget.value)} />
           </SimpleGrid>
-          <TextInput label="Subject" value={form.subject} onChange={(e) => set('subject')(e.currentTarget.value)} maxLength={300} required />
+          <TextInput label={t('Subject')} value={form.subject} onChange={(e) => set('subject')(e.currentTarget.value)} maxLength={300} required />
           <BodyEditor
             format={format}
             onFormat={setFormat}
@@ -237,15 +238,15 @@ function Editor({ draft, onFirstSave, onSent, onDone, onReload, onCopied }: Edit
           <Attachments value={files} onChange={setFiles} />
           <Group>
             <Button type="submit" loading={sending} disabled={!session?.canEmail || sigBody.isBlank(form.message) || !fits || saving.conflict !== null}>
-              Send
+              {t('Send')}
             </Button>
             <Button variant="default" onClick={saving.saveNow} loading={saving.saving && !sending} disabled={!saving.dirty || sending || saving.conflict !== null}>
-              Save draft
+              {t('Save draft')}
             </Button>
             <DraftStatus saving={saving} />
             {(saving.saved || written) && !saving.conflict && (
               <Button variant="subtle" color="red" ml="auto" onClick={discard} loading={remove.isPending} disabled={sending}>
-                Discard
+                {t('Discard')}
               </Button>
             )}
           </Group>

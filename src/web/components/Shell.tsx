@@ -46,39 +46,41 @@ import { AiPage } from '../pages/Ai'
 import { TemplatesPage } from '../pages/Templates'
 import { TabContext } from './tabs'
 import classes from '../dashboard.module.css'
+import { t } from '../i18n'
+import { LanguageMenu } from './LanguageMenu'
 
 type Section = { to: string; label: string; icon: typeof IconInbox; badge?: 'mail'; route: string; page: ReactNode }
 
 // The sidebar, in groups. Each section opens as a tab on the right.
 const GROUPS: { label: string; sections: Section[] }[] = [
   {
-    label: 'Mail',
+    label: t('Mail'),
     sections: [
-      { to: '/', label: 'Overview', icon: IconLayoutDashboard, route: '/', page: <OverviewPage /> },
-      { to: '/mail', label: 'Inbox', icon: IconInbox, badge: 'mail', route: '/mail/:id?', page: <InboxPage /> },
-      { to: '/sent', label: 'Sent', icon: IconSend, route: '/sent/:id?', page: <SentPage /> },
-      { to: '/compose', label: 'Compose', icon: IconPencil, route: '/compose/:id?', page: <ComposePage /> },
-      { to: '/drafts', label: 'Drafts', icon: IconFileText, route: '/drafts', page: <DraftsPage /> },
-      { to: '/templates', label: 'Templates', icon: IconTemplate, route: '/templates/:id?', page: <TemplatesPage /> },
-      { to: '/signatures', label: 'Signatures', icon: IconSignature, route: '/signatures/:id?', page: <SignaturesPage /> },
-      { to: '/images', label: 'Images', icon: IconPhoto, route: '/images', page: <MediaPage /> },
-      { to: '/files', label: 'Files', icon: IconFiles, route: '/files', page: <FilesPage /> },
+      { to: '/', label: t('Overview'), icon: IconLayoutDashboard, route: '/', page: <OverviewPage /> },
+      { to: '/mail', label: t('Inbox'), icon: IconInbox, badge: 'mail', route: '/mail/:id?', page: <InboxPage /> },
+      { to: '/sent', label: t('Sent'), icon: IconSend, route: '/sent/:id?', page: <SentPage /> },
+      { to: '/compose', label: t('Compose'), icon: IconPencil, route: '/compose/:id?', page: <ComposePage /> },
+      { to: '/drafts', label: t('Drafts'), icon: IconFileText, route: '/drafts', page: <DraftsPage /> },
+      { to: '/templates', label: t('Templates'), icon: IconTemplate, route: '/templates/:id?', page: <TemplatesPage /> },
+      { to: '/signatures', label: t('Signatures'), icon: IconSignature, route: '/signatures/:id?', page: <SignaturesPage /> },
+      { to: '/images', label: t('Images'), icon: IconPhoto, route: '/images', page: <MediaPage /> },
+      { to: '/files', label: t('Files'), icon: IconFiles, route: '/files', page: <FilesPage /> },
     ],
   },
   {
-    label: 'Marketing',
+    label: t('Marketing'),
     sections: [
-      { to: '/broadcasts', label: 'Broadcasts', icon: IconSpeakerphone, route: '/broadcasts/:id?', page: <BroadcastsPage /> },
-      { to: '/contacts', label: 'Contacts', icon: IconAddressBook, route: '/contacts', page: <ContactsPage /> },
+      { to: '/broadcasts', label: t('Broadcasts'), icon: IconSpeakerphone, route: '/broadcasts/:id?', page: <BroadcastsPage /> },
+      { to: '/contacts', label: t('Contacts'), icon: IconAddressBook, route: '/contacts', page: <ContactsPage /> },
     ],
   },
   {
-    label: 'Settings',
+    label: t('Settings'),
     sections: [
-      { to: '/domains', label: 'Domains', icon: IconWorld, route: '/domains/:id?', page: <DomainsPage /> },
-      { to: '/mailboxes', label: 'Mailboxes', icon: IconAt, route: '/mailboxes', page: <MailboxesPage /> },
-      { to: '/spam', label: 'Spam filter', icon: IconShieldX, route: '/spam', page: <BlockRulesPage /> },
-      { to: '/ai', label: 'AI', icon: IconSparkles, route: '/ai', page: <AiPage /> },
+      { to: '/domains', label: t('Domains'), icon: IconWorld, route: '/domains/:id?', page: <DomainsPage /> },
+      { to: '/mailboxes', label: t('Mailboxes'), icon: IconAt, route: '/mailboxes', page: <MailboxesPage /> },
+      { to: '/spam', label: t('Spam filter'), icon: IconShieldX, route: '/spam', page: <BlockRulesPage /> },
+      { to: '/ai', label: t('AI'), icon: IconSparkles, route: '/ai', page: <AiPage /> },
     ],
   },
 ]
@@ -261,34 +263,35 @@ export function Shell() {
   return (
     <AppShell header={{ height: 56 }} navbar={{ width: collapsed ? 60 : 220, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding="md">
       <AppShell.Header>
-        <Group h="100%" px="md" justify="space-between" wrap="nowrap">
-          <Group gap="sm" wrap="nowrap" style={{ flexShrink: 0 }}>
-            <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="Menu" />
+        <Group h="100%" px={{ base: 'xs', xs: 'md' }} justify="space-between" wrap="nowrap">
+          <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
+            <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label={t('Menu')} />
             <img src="/logo.svg" alt="" width={24} height={24} />
             <Text fw={700} visibleFrom="xs">
               Mailroom
             </Text>
           </Group>
           {/* On the narrowest phones the domain picker gives way, not the buttons. */}
-          <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
+          <Group gap={6} wrap="nowrap" style={{ minWidth: 0 }}>
             <Select
-              aria-label="Domain"
+              aria-label={t('Domain')}
               leftSection={<IconWorld size={16} />}
               w={{ base: 170, sm: 240 }}
               style={{ minWidth: 0 }}
-              data={[{ value: '', label: 'All domains' }, ...(session?.domains ?? []).map((d) => ({ value: String(d.id), label: d.name }))]}
+              data={[{ value: '', label: t('All domains') }, ...(session?.domains ?? []).map((d) => ({ value: String(d.id), label: d.name }))]}
               value={domainId ? String(domainId) : ''}
               onChange={(v) => setDomain(v ? Number(v) : null)}
               allowDeselect={false}
               comboboxProps={{ withinPortal: true }}
             />
-            <Tooltip label={scheme === 'dark' ? 'Light mode' : 'Dark mode'}>
-              <ActionIcon variant="default" size="lg" onClick={() => setColorScheme(scheme === 'dark' ? 'light' : 'dark')} aria-label="Toggle color scheme">
+            <Tooltip label={scheme === 'dark' ? t('Light mode') : t('Dark mode')}>
+              <ActionIcon variant="default" size="lg" onClick={() => setColorScheme(scheme === 'dark' ? 'light' : 'dark')} aria-label={t('Toggle color scheme')}>
                 {scheme === 'dark' ? <IconSun size={18} /> : <IconMoon size={18} />}
               </ActionIcon>
             </Tooltip>
-            <Tooltip label="Sign out">
-              <ActionIcon variant="default" size="lg" onClick={logout} aria-label="Sign out">
+            <LanguageMenu />
+            <Tooltip label={t('Sign out')}>
+              <ActionIcon variant="default" size="lg" onClick={logout} aria-label={t('Sign out')}>
                 <IconLogout size={18} />
               </ActionIcon>
             </Tooltip>
@@ -328,7 +331,7 @@ export function Shell() {
           <NavItem
             component="button"
             rail={rail}
-            label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            label={collapsed ? t('Expand sidebar') : t('Collapse sidebar')}
             aria-expanded={!collapsed}
             leftSection={collapsed ? <IconLayoutSidebarLeftExpand size={18} stroke={1.6} /> : <IconLayoutSidebarLeftCollapse size={18} stroke={1.6} />}
             onClick={() => setCollapsed((c) => !c)}
@@ -359,7 +362,7 @@ export function Shell() {
                       <CloseButton
                         component="span"
                         size="xs"
-                        aria-label={`Close ${title}`}
+                        aria-label={t('Close {title}', { title })}
                         onClick={(e) => {
                           e.stopPropagation()
                           closeTab(tab.key)
@@ -376,8 +379,8 @@ export function Shell() {
           {overflow.length > 0 && (
             <Menu position="bottom-end" withinPortal>
               <Menu.Target>
-                <Tooltip label={`${overflow.length} more`} openDelay={400}>
-                  <ActionIcon variant="subtle" color="gray" className={classes.tabMore} aria-label="More tabs">
+                <Tooltip label={t('{count} more', { count: overflow.length })} openDelay={400}>
+                  <ActionIcon variant="subtle" color="gray" className={classes.tabMore} aria-label={t('More tabs')}>
                     <IconMenu2 size={18} />
                   </ActionIcon>
                 </Tooltip>
@@ -396,7 +399,7 @@ export function Shell() {
                           <CloseButton
                             component="span"
                             size="xs"
-                            aria-label={`Close ${title}`}
+                            aria-label={t('Close {title}', { title })}
                             onClick={(e) => {
                               e.stopPropagation()
                               closeTab(tab.key)
@@ -424,16 +427,16 @@ export function Shell() {
               return (
                 <>
                   <Menu.Item disabled={tabs.length < 2} onClick={() => closeTabs([key], key)}>
-                    Close
+                    {t('Close')}
                   </Menu.Item>
                   <Menu.Item disabled={tabs.length < 2} onClick={() => closeTabs(tabs.filter((t) => t.key !== key).map((t) => t.key), key)}>
-                    Close Others
+                    {t('Close Others')}
                   </Menu.Item>
                   <Menu.Item disabled={at < 0 || at === tabs.length - 1} onClick={() => closeTabs(tabs.slice(at + 1).map((t) => t.key), key)}>
-                    Close to the Right
+                    {t('Close to the Right')}
                   </Menu.Item>
                   <Menu.Item disabled={at <= 0} onClick={() => closeTabs(tabs.slice(0, at).map((t) => t.key), key)}>
-                    Close to the Left
+                    {t('Close to the Left')}
                   </Menu.Item>
                 </>
               )

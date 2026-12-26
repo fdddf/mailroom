@@ -10,15 +10,16 @@ import { setDomain } from '../domain'
 import { fmt, useSession } from '../hooks'
 import { useTab } from './tabs'
 import classes from '../dashboard.module.css'
+import { t } from '../i18n'
 
 // Narrow a mail list to one of our addresses; hidden while there is only one.
 export function MailboxFilter({ mailboxes, value, onChange }: { mailboxes: { address: string }[]; value: string; onChange: (address: string) => void }) {
   if (mailboxes.length < 2 && !value) return null
   return (
     <Select
-      aria-label="Mailbox"
+      aria-label={t('Mailbox')}
       w={240}
-      data={[{ value: '', label: 'All mailboxes' }, ...mailboxes.map((m) => ({ value: m.address, label: m.address }))]}
+      data={[{ value: '', label: t('All mailboxes') }, ...mailboxes.map((m) => ({ value: m.address, label: m.address }))]}
       value={value}
       onChange={(v) => onChange(v ?? '')}
       allowDeselect={false}
@@ -33,7 +34,7 @@ export function PickDomain({ what }: { what: string }) {
   return (
     <Paper withBorder p="lg">
       <Text size="sm" mb="sm">
-        {what} belong to a domain. Pick one{domains.length ? '' : ' — after adding it under Domains'}:
+        {domains.length ? t('{what} belong to a domain. Pick one:', { what }) : t('{what} belong to a domain. Pick one — after adding it under Domains:', { what })}
       </Text>
       <Group gap="xs">
         {domains.map((d) => (
@@ -43,7 +44,7 @@ export function PickDomain({ what }: { what: string }) {
         ))}
         {!domains.length && (
           <Button component={Link} to="/domains" size="xs">
-            Add a domain
+            {t('Add a domain')}
           </Button>
         )}
       </Group>
@@ -66,13 +67,13 @@ export function PageHeader({ title, children }: { title: string; children?: Reac
 // In a tab of its own (see Shell) an item is shown without the list.
 // `flush`: the list and detail draw their own chrome (toolbars, borders), as in
 // the inbox; the detail pane gets no padding and no own-tab button.
-export function MasterDetail({ list, detail, backTo, flush = false, empty = 'Select an item on the left.' }: { list: ReactNode; detail: ReactNode | null; backTo: string; flush?: boolean; empty?: string }) {
+export function MasterDetail({ list, detail, backTo, flush = false, empty = t('Select an item on the left.') }: { list: ReactNode; detail: ReactNode | null; backTo: string; flush?: boolean; empty?: string }) {
   const narrow = useMediaQuery('(max-width: 62em)')
   const tab = useTab()
   const { pathname } = useLocation()
   const ownTab = !flush && detail && tab && !tab.solo && (
-    <Tooltip label="Open in its own tab">
-      <ActionIcon variant="subtle" color="gray" onClick={() => tab.openSolo(pathname)} aria-label="Open in its own tab" style={{ position: 'absolute', top: 8, right: 8 }}>
+    <Tooltip label={t('Open in its own tab')}>
+      <ActionIcon variant="subtle" color="gray" onClick={() => tab.openSolo(pathname)} aria-label={t('Open in its own tab')} style={{ position: 'absolute', top: 8, right: 8 }}>
         <IconArrowUpRight size={18} />
       </ActionIcon>
     </Tooltip>
@@ -88,7 +89,7 @@ export function MasterDetail({ list, detail, backTo, flush = false, empty = 'Sel
     return detail ? (
       <Stack gap="sm" pos="relative">
         <Button component={Link} to={backTo} variant="subtle" leftSection={<IconArrowLeft size={16} />} w="fit-content" px={0}>
-          Back to list
+          {t('Back to list')}
         </Button>
         {ownTab}
         {flush ? <Paper withBorder style={{ overflow: 'hidden' }}>{detail}</Paper> : detail}
@@ -230,19 +231,20 @@ export function ListRow({
   )
 }
 
+// Label and colour.
 const EVENTS: Record<string, [string, string]> = {
-  queued: ['Queued', 'gray'],
-  scheduled: ['Scheduled', 'blue'],
-  sent: ['Sent', 'gray'],
-  delivered: ['Delivered', 'teal'],
-  opened: ['Opened', 'teal'],
-  clicked: ['Clicked', 'teal'],
-  delivery_delayed: ['Delayed', 'yellow'],
-  bounced: ['Bounced', 'red'],
-  complained: ['Marked as spam', 'red'],
-  failed: ['Failed', 'red'],
-  suppressed: ['Suppressed', 'red'],
-  canceled: ['Canceled', 'gray'],
+  queued: [t('Queued'), 'gray'],
+  scheduled: [t('Scheduled'), 'blue'],
+  sent: [t('Sent'), 'gray'],
+  delivered: [t('Delivered'), 'teal'],
+  opened: [t('Opened'), 'teal'],
+  clicked: [t('Clicked'), 'teal'],
+  delivery_delayed: [t('Delayed'), 'yellow'],
+  bounced: [t('Bounced'), 'red'],
+  complained: [t('Marked as spam'), 'red'],
+  failed: [t('Failed'), 'red'],
+  suppressed: [t('Suppressed'), 'red'],
+  canceled: [t('Canceled'), 'gray'],
 }
 export function DeliveryBadge({ event }: { event: string | null | undefined }) {
   if (!event) return null
@@ -254,12 +256,12 @@ export function DeliveryBadge({ event }: { event: string | null | undefined }) {
   )
 }
 
-export const confirm = (title: string, body: ReactNode, { danger = false, label = 'Confirm' } = {}) =>
+export const confirm = (title: string, body: ReactNode, { danger = false, label = t('Confirm') } = {}) =>
   new Promise<boolean>((resolve) =>
     modals.openConfirmModal({
       title,
       children: <Text size="sm">{body}</Text>,
-      labels: { confirm: label, cancel: 'Cancel' },
+      labels: { confirm: label, cancel: t('Cancel') },
       confirmProps: danger ? { color: 'red' } : undefined,
       onConfirm: () => resolve(true),
       onCancel: () => resolve(false),
@@ -292,8 +294,8 @@ export function Copyable({ value, children }: { value: string; children?: ReactN
       </Code>
       <CopyButton value={value}>
         {({ copied, copy }) => (
-          <Tooltip label={copied ? 'Copied' : 'Copy'}>
-            <ActionIcon variant="subtle" color={copied ? 'teal' : 'gray'} onClick={copy} aria-label="Copy">
+          <Tooltip label={copied ? t('Copied') : t('Copy')}>
+            <ActionIcon variant="subtle" color={copied ? 'teal' : 'gray'} onClick={copy} aria-label={t('Copy')}>
               {copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
             </ActionIcon>
           </Tooltip>

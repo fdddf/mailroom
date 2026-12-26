@@ -6,6 +6,7 @@
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 
 import type { HTMLRewriter as Rewriter, Response as WorkerResponse } from '@cloudflare/workers-types'
+import { translator, type Locale } from './i18n'
 
 const encoder = new TextEncoder()
 
@@ -62,22 +63,23 @@ const sameSite = (a: string, b: string) => {
 }
 
 // What is worth pointing out about a link before opening it.
-export const linkWarnings = (url: URL, text: string) => {
+export const linkWarnings = (url: URL, text: string, locale: Locale = 'en') => {
+  const t = translator(locale)
   const warnings: string[] = []
   const shown = textHost(text)
   if (shown && !sameSite(shown, url.hostname)) {
-    warnings.push(`The link says ${shown}, but it goes to ${url.hostname}.`)
+    warnings.push(t('The link says {shown}, but it goes to {host}.', { shown, host: url.hostname }))
   }
   if (url.username || url.password) {
-    warnings.push(`The part before “@” is not the site. This link goes to ${url.hostname}.`)
+    warnings.push(t('The part before “@” is not the site. This link goes to {host}.', { host: url.hostname }))
   }
   if (/^\d+\.\d+\.\d+\.\d+$/.test(url.hostname) || url.hostname.startsWith('[')) {
-    warnings.push('It goes to a bare IP address, not a named site.')
+    warnings.push(t('It goes to a bare IP address, not a named site.'))
   }
   if (url.hostname.split('.').some((label) => label.startsWith('xn--'))) {
-    warnings.push('The address uses non-Latin characters, which can imitate a familiar name.')
+    warnings.push(t('The address uses non-Latin characters, which can imitate a familiar name.'))
   }
-  if (url.protocol === 'http:') warnings.push('The connection is not encrypted (http).')
+  if (url.protocol === 'http:') warnings.push(t('The connection is not encrypted (http).'))
   return warnings
 }
 
@@ -110,26 +112,28 @@ export const routeLinks = async (html: string, password: string) => {
 }
 
 // The page itself: small, self-contained, no scripts.
-export const leavePage = (url: URL | null, text: string, signed: boolean) => {
-  const warnings = url ? linkWarnings(url, text) : []
+export const leavePage = (url: URL | null, text: string, signed: boolean, locale: Locale = 'en') => {
+  const tr = translator(locale)
+  const t = (key: string) => escapeHtml(tr(key))
+  const warnings = url ? linkWarnings(url, text, locale) : []
   const showText = text && text !== url?.href && text !== url?.href.replace(/\/$/, '')
   const body = !url
-    ? '<h1>This link can’t be opened</h1><p class="lead">Only web links (http and https) open from here.</p>'
-    : `<p class="eyebrow">You are leaving Mailroom</p>
+    ? `<h1>${t('This link can’t be opened')}</h1><p class="lead">${t('Only web links (http and https) open from here.')}</p>`
+    : `<p class="eyebrow">${t('You are leaving Mailroom')}</p>
 <h1>${escapeHtml(url.hostname)}</h1>
-<p class="lead">A link in an email goes to this site. Check the full address before you go.</p>
+<p class="lead">${t('A link in an email goes to this site. Check the full address before you go.')}</p>
 ${warnings.length ? `<ul class="warn">${warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul>` : ''}
-<p class="label">Full address</p>
+<p class="label">${t('Full address')}</p>
 <p class="url">${escapeHtml(url.href)}</p>
-${showText ? `<p class="label">The email shows it as</p><p class="text">${escapeHtml(text)}</p>` : ''}
+${showText ? `<p class="label">${t('The email shows it as')}</p><p class="text">${escapeHtml(text)}</p>` : ''}
 ${
   signed
-    ? `<p class="actions"><a class="btn${warnings.length ? ' risky' : ''}" href="${escapeHtml(url.href)}" rel="noopener noreferrer">Open link</a><span>Not sure? Close this tab.</span></p>`
-    : '<p class="lead">This link did not come from an email in Mailroom, so it is not opened from here. Copy the address if you still want to go there.</p>'
+    ? `<p class="actions"><a class="btn${warnings.length ? ' risky' : ''}" href="${escapeHtml(url.href)}" rel="noopener noreferrer">${t('Open link')}</a><span>${t('Not sure? Close this tab.')}</span></p>`
+    : `<p class="lead">${t('This link did not come from an email in Mailroom, so it is not opened from here. Copy the address if you still want to go there.')}</p>`
 }`
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
-<title>${url ? `Open ${escapeHtml(url.hostname)}?` : 'Link'} · Mailroom</title>
+<html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>${url ? escapeHtml(tr('Open {host}?', { host: url.hostname })) : t('Link')} · Mailroom</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap">
 <style>
 :root{--canvas:#f8fafc;--card:#fff;--text:#101828;--dimmed:#667085;--border:#e5e9f0;--field:#f8fafc;--blue:#2563eb;--blue-hover:#1d4fd8;

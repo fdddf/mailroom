@@ -14,6 +14,7 @@ import { Attachments, SignatureSelect, attachmentsFit, toPicks, useSenderSignatu
 import { FromSelect, initialSender } from './mail'
 import { confirm } from './ui'
 import classes from '../dashboard.module.css'
+import { t } from '../i18n'
 
 type Answered = { id: number; mailbox: string; fromAddr: string; replyTo: string; subject: string; text: string | null }
 
@@ -92,9 +93,9 @@ export function Replies({ replying, onClose, onSent, wanted, ...props }: Props) 
         {items.some((d) => d.id !== open.id) && (
           <Select
             size="xs"
-            label="Drafts of a reply to this email"
-            placeholder="Unsaved reply"
-            data={items.map((d) => ({ value: d.id, label: [fmt(d.updatedAt), d.editedBy ? `edited by ${d.editedBy}` : '', d.snippet.slice(0, 60)].filter(Boolean).join(' · ') }))}
+            label={t('Drafts of a reply to this email')}
+            placeholder={t('Unsaved reply')}
+            data={items.map((d) => ({ value: d.id, label: [fmt(d.updatedAt), d.editedBy ? t('edited by {name}', { name: d.editedBy }) : '', d.snippet.slice(0, 60)].filter(Boolean).join(' · ') }))}
             value={items.some((d) => d.id === open.id) ? open.id : null}
             onChange={(id) => id && id !== open.id && show(id)}
             allowDeselect={false}
@@ -103,7 +104,7 @@ export function Replies({ replying, onClose, onSent, wanted, ...props }: Props) 
         {draftId ? (
           <LoadDraft key={open.key} id={draftId} onMissing={() => finish(draftId)}>
             {/* A link can name any draft: only replies to this email belong here. */}
-            {(draft) => (draft.replyTo === mailId ? <ReplyEditor draft={draft} {...editor} /> : <Text size="sm">This draft is not a reply to this email. Open it from Drafts.</Text>)}
+            {(draft) => (draft.replyTo === mailId ? <ReplyEditor draft={draft} {...editor} /> : <Text size="sm">{t('This draft is not a reply to this email. Open it from Drafts.')}</Text>)}
           </LoadDraft>
         ) : (
           <ReplyEditor key={open.key} {...editor} />
@@ -172,7 +173,7 @@ function ReplyEditor({
       onFirstSave: () => onFirstSave(id),
       onClose: () => onDone(id),
       onNewer: () => {
-        notifications.show({ message: 'This draft was changed elsewhere. This is the latest version.' })
+        notifications.show({ message: t('This draft was changed elsewhere. This is the latest version.') })
         onShow(id)
       },
     },
@@ -186,69 +187,69 @@ function ReplyEditor({
           json: { message: text, format, from: from || undefined, attachments: toPicks(files), archive, draft: saving.seen() },
         }),
       ),
-    { invalidate: [['mail', mail.id], ['mail-list'], ['sent-list'], ['stats'], ['drafts']], success: 'Reply sent' },
+    { invalidate: [['mail', mail.id], ['mail-list'], ['sent-list'], ['stats'], ['drafts']], success: t('Reply sent') },
   )
   const canSend = Boolean(session?.canEmail) && !blank && fits && !saving.conflict
   const submit = async (archive: boolean) => {
     if (canSend && (await saving.sendWith(() => send.mutateAsync(archive)))) onSent(id, archive)
   }
 
-  const remove = useAction(() => removeDraft(id), { invalidate: [['drafts']], success: 'Draft deleted' })
+  const remove = useAction(() => removeDraft(id), { invalidate: [['drafts']], success: t('Draft deleted') })
   const discard = async () => {
-    if (await confirm('Discard this reply?', 'What you wrote is deleted for good.', { danger: true, label: 'Discard' })) remove.mutate(undefined)
+    if (await confirm('Discard this reply?', 'What you wrote is deleted for good.', { danger: true, label: t('Discard') })) remove.mutate(undefined)
   }
 
   return (
     <Stack gap="xs">
       <Group justify="space-between" gap="xs">
         <Text fw={600} size="sm">
-          Reply to {address}
+          {t('Reply to {address}', { address })}
         </Text>
         <Group gap="xs">
           {senders.length > 1 ? (
             <Group gap={6}>
               <Text size="xs" c="dimmed">
-                From
+                {t('From')}
               </Text>
               <FromSelect mailboxes={senders} value={from} onChange={setFrom} label={null} size="xs" w={260} />
             </Group>
           ) : (
             from && (
               <Text size="xs" c="dimmed">
-                From {from}
+                {t('From {address}', { address: from })}
               </Text>
             )
           )}
           {/* Once there is something to lose, it is kept or discarded. */}
-          {!saving.saved && !written && <CloseButton aria-label="Close reply" onClick={onCancel} />}
+          {!saving.saved && !written && <CloseButton aria-label={t('Close reply')} onClick={onCancel} />}
         </Group>
       </Group>
       <DraftConflict saving={saving} onCopied={onShow} onReload={() => onShow(id)} onGone={() => onDone(id)} />
       <MissingFiles count={draft?.missingFiles ?? 0} />
       <BodyEditor
-        label="Message"
+        label={t('Message')}
         format={format}
         onFormat={setFormat}
         value={text}
         onChange={setText}
         minRows={5}
-        placeholder="Quotes their email and threads in their mail app."
+        placeholder={t('Quotes their email and threads in their mail app.')}
         onSubmit={() => submit(false)}
         tools={<SignatureSelect value={signatureId} onChange={setSignatureId} />}
       />
       <Attachments value={files} onChange={setFiles} compact />
       <Group gap="xs">
         <Button loading={saving.sending && send.variables !== true} disabled={!canSend || saving.sending} onClick={() => submit(false)}>
-          Send reply
+          {t('Send reply')}
         </Button>
         <Button variant="default" loading={saving.sending && send.variables === true} disabled={!canSend || saving.sending} onClick={() => submit(true)}>
-          Send and archive
+          {t('Send and archive')}
         </Button>
         <DraftStatus saving={saving} />
         <Group gap="xs" ml="auto">
           {(saving.saved || written) && !saving.conflict && (
             <Button variant="subtle" color="red" onClick={discard} loading={remove.isPending} disabled={saving.sending}>
-              Discard
+              {t('Discard')}
             </Button>
           )}
           <Box>

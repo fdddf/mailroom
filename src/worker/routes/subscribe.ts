@@ -17,6 +17,7 @@ import { contact, contactSegment, domain, pendingSubscription, subscribeForm, ty
 import type { AppEnv } from '../env'
 import { newToken } from '../lib/broadcast'
 import { decryptSecret, sha256Hex } from '../lib/crypto'
+import { localeOf, translator } from '../lib/i18n'
 import { emailConfigured, resolveSender, sendMail } from '../lib/mailer'
 import { confirmationEmail, confirmUrl, isLocalOrigin, verifyTurnstile } from '../lib/subscribe'
 import { isEmail } from '../lib/text'
@@ -49,13 +50,20 @@ const MESSAGES = {
 } as const
 type Refusal = keyof typeof MESSAGES
 
+// A page with a title and one line, in the visitor's language.
+const notice = (c: Context<AppEnv>, title: string, text: string, status: 200 | 400 | 403 | 404 | 413 | 429 | 503 = 200) => {
+  const locale = localeOf(c)
+  const t = translator(locale)
+  return c.html(page(locale, t(title), '', `<p>${escapeHtml(t(text))}</p>`), status)
+}
+
 // A plain form gets a page to land on; fetch gets JSON.
 const wantsPage = (c: Context<AppEnv>) => (c.req.header('Accept') || '').includes('text/html')
 
 const refuse = (c: Context<AppEnv>, code: Refusal, status: 400 | 403 | 413 | 429 | 503) => {
   if (!wantsPage(c)) return c.json({ error: code }, status)
   const [title, text] = MESSAGES[code]
-  return c.html(page(title, '', `<p>${escapeHtml(text)}</p>`), status)
+  return notice(c, title, text, status)
 }
 
 const noteError = (db: AppEnv['Variables']['db'], form: SubscribeForm, message: string) => {
@@ -77,7 +85,8 @@ const pendingByToken = async (db: AppEnv['Variables']['db'], token: string) => {
   return row ?? null
 }
 
-const LINK_GONE = page('This link is no longer valid', '', '<p>If you already confirmed, you are all set. Otherwise it may have expired: sign up again to get a new one.</p>')
+const linkGone = (c: Context<AppEnv>) =>
+  notice(c, 'This link is no longer valid', 'If you already confirmed, you are all set. Otherwise it may have expired: sign up again to get a new one.', 404)
 
 export const subscribeRoutes = new Hono<AppEnv>()
   // A fetch that sends JSON asks first.
@@ -150,7 +159,7 @@ export const subscribeRoutes = new Hono<AppEnv>()
       // find out who is on the list.
       const accepted = () => {
         if (!wantsPage(c)) return c.json({ ok: true })
-        return c.html(page('Check your inbox', '', '<p>We sent you an email with a link to confirm your subscription.</p>'))
+        return notice(c, 'Check your inbox', 'We sent you an email with a link to confirm your subscription.')
       }
 
       const [already] = await db
@@ -183,6 +192,7 @@ export const subscribeRoutes = new Hono<AppEnv>()
       if (!claimed) return accepted()
 
       // After the answer: how long sending takes must not tell anything either.
+      const locale = localeOf(c)
       c.executionCtx.waitUntil(
         (async () => {
           const own = await db.query.domain.findFirst({ columns: { brand: true, name: true }, where: eq(domain.id, form.domainId) })
@@ -190,7 +200,7 @@ export const subscribeRoutes = new Hono<AppEnv>()
           const sent = await sendMail(c.env, db, {
             domainId: form.domainId,
             to: [email],
-            ...confirmationEmail(own?.brand || own?.name || '', confirmUrl(publicUrl, link)),
+            ...confirmationEmail(own?.brand || own?.name || '', confirmUrl(publicUrl, link), locale),
             source: 'subscribe',
             record: false,
           })
@@ -210,13 +220,16 @@ export const subscribeRoutes = new Hono<AppEnv>()
   .get('/c/:token', async (c) => {
     const token = c.req.param('token')
     const row = TOKEN.test(token) ? await pendingByToken(getDb(c.env.DB), token) : null
-    if (!row) return c.html(LINK_GONE, 404)
+    if (!row) return linkGone(c)
     const brand = row.brand || row.domainName
+    const locale = localeOf(c)
+    const t = translator(locale)
     return c.html(
       page(
-        `Subscribe to ${brand}?`,
+        locale,
+        t('Subscribe to {brand}?', { brand }),
         brand,
-        `<p>${escapeHtml(row.pending.email)} will get emails from ${escapeHtml(brand)}. You can unsubscribe at any time.</p><form method="post" action="/c/${token}"><button>Confirm subscription</button></form>`,
+        `<p>${escapeHtml(t('{email} will get emails from {brand}. You can unsubscribe at any time.', { email: row.pending.email, brand }))}</p><form method="post" action="/c/${token}"><button>${escapeHtml(t('Confirm subscription'))}</button></form>`,
       ),
     )
   })
@@ -225,7 +238,7 @@ export const subscribeRoutes = new Hono<AppEnv>()
     const token = c.req.param('token')
     const db = getDb(c.env.DB)
     const row = TOKEN.test(token) ? await pendingByToken(db, token) : null
-    if (!row) return c.html(LINK_GONE, 404)
+    if (!row) return linkGone(c)
     const { pending, form } = row
     const added = await upsertContact(db, pending.domainId, { email: pending.email, firstName: pending.firstName, lastName: pending.lastName })
     // Their own click, from their own inbox: this also undoes an earlier unsubscribe.
@@ -234,5 +247,7 @@ export const subscribeRoutes = new Hono<AppEnv>()
     // Last: if anything above fails, the link still works.
     await db.delete(pendingSubscription).where(eq(pendingSubscription.id, pending.id))
     const brand = row.brand || row.domainName
-    return c.html(page('You are subscribed', brand, `<p>Thanks for confirming. You will now get emails from ${escapeHtml(brand)}.</p>`))
+    const locale = localeOf(c)
+    const t = translator(locale)
+    return c.html(page(locale, t('You are subscribed'), brand, `<p>${escapeHtml(t('Thanks for confirming. You will now get emails from {brand}.', { brand }))}</p>`))
   })

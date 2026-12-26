@@ -8,6 +8,7 @@ import { useAction, useDomainName, useScope } from '../hooks'
 import { AiAssist, BodyEditor, type BodyFormat } from '../components/editor'
 import { useTab, useTabTitle } from '../components/tabs'
 import { ListPanel, ListRow, MasterDetail, PageHeader, confirm } from '../components/ui'
+import { t } from '../i18n'
 
 // Reusable emails: write one once (or have the AI write it), then start
 // Compose or a broadcast from it.
@@ -18,21 +19,21 @@ export function TemplatesPage() {
 
   const listView = (
     <Stack gap="sm">
-      <ListPanel empty="No templates yet" loading={list.isPending}>
-        {(list.data?.items ?? []).map((t) => (
+      <ListPanel empty={t('No templates yet')} loading={list.isPending}>
+        {(list.data?.items ?? []).map((item) => (
           <ListRow
-            key={t.id}
-            to={`/templates/${t.id}`}
-            active={String(t.id) === id}
-            who={t.name}
-            date={t.updatedAt}
+            key={item.id}
+            to={`/templates/${item.id}`}
+            active={String(item.id) === id}
+            who={item.name}
+            date={item.updatedAt}
             meta={
               <Group gap={6} component="span">
-                <Badge size="xs" variant="light" color={t.format === 'html' ? 'brand' : 'gray'}>
-                  {t.format === 'html' ? 'HTML' : 'Text'}
+                <Badge size="xs" variant="light" color={item.format === 'html' ? 'brand' : 'gray'}>
+                  {item.format === 'html' ? 'HTML' : t('Text')}
                 </Badge>
-                {t.subject || '(no subject)'}
-                {` · ${t.domainId ? domainName(t.domainId) : 'all domains'}`}
+                {item.subject || t('(no subject)')}
+                {` · ${item.domainId ? domainName(item.domainId) : t('all domains')}`}
               </Group>
             }
           />
@@ -40,16 +41,16 @@ export function TemplatesPage() {
       </ListPanel>
       {list.error && <Text c="red" size="sm">{errorText(list.error)}</Text>}
       <Text size="xs" c="dimmed">
-        In a broadcast, {'{{first_name}}'}, {'{{last_name}}'} and {'{{email}}'} are filled in for each subscriber.
+        {t('In a broadcast, {fields} are filled in for each subscriber.', { fields: '{{first_name}}, {{last_name}}, {{email}}' })}
       </Text>
     </Stack>
   )
 
   return (
     <>
-      <PageHeader title="Templates">
+      <PageHeader title={t('Templates')}>
         <Button component={Link} to="/templates/new" leftSection={<IconPlus size={16} />}>
-          New template
+          {t('New template')}
         </Button>
       </PageHeader>
       <MasterDetail list={listView} backTo="/templates" detail={id === 'new' ? <Editor key="new" id={null} /> : id ? <Loaded key={id} id={id} /> : null} />
@@ -87,9 +88,9 @@ function Editor({ id, initial }: { id: string | null; initial?: { name: string; 
       id
         ? call(api.templates[':id'].$patch({ param: { id }, json: { ...fields, ...(shared !== wasShared && { shared }) } }))
         : call(api.templates.$post({ json: form })),
-    { invalidate: [['templates'], ['template', id]], success: 'Template saved' },
+    { invalidate: [['templates'], ['template', id]], success: t('Template saved') },
   )
-  const remove = useAction(() => call(api.templates[':id'].$delete({ param: { id: id! } })), { invalidate: [['templates']], success: 'Template deleted' })
+  const remove = useAction(() => call(api.templates[':id'].$delete({ param: { id: id! } })), { invalidate: [['templates']], success: t('Template deleted') })
 
   const submit = async () => {
     const result = await save.mutateAsync().catch(() => null)
@@ -98,22 +99,22 @@ function Editor({ id, initial }: { id: string | null; initial?: { name: string; 
 
   return (
     <Stack>
-      <Title order={3}>{id ? 'Edit template' : 'New template'}</Title>
-      <TextInput label="Name" description="Only you see this" value={form.name} onChange={(e) => set('name', e.currentTarget.value)} maxLength={100} required />
-      <TextInput label="Subject" value={form.subject} onChange={(e) => set('subject', e.currentTarget.value)} maxLength={300} />
+      <Title order={3}>{id ? t('Edit template') : t('New template')}</Title>
+      <TextInput label={t('Name')} description={t('Only you see this')} value={form.name} onChange={(e) => set('name', e.currentTarget.value)} maxLength={100} required />
+      <TextInput label={t('Subject')} value={form.subject} onChange={(e) => set('subject', e.currentTarget.value)} maxLength={300} />
       <Switch
-        label="Shared by all domains"
+        label={t('Shared by all domains')}
         description={
           form.shared
-            ? 'Offered when writing for any domain'
-            : `Only offered for ${initial?.domainId && wasShared === form.shared ? domainName(initial.domainId) : (domain?.name ?? 'the picked domain')}`
+            ? t('Offered when writing for any domain')
+            : t('Only offered for {domain}', { domain: initial?.domainId && wasShared === form.shared ? domainName(initial.domainId) : (domain?.name ?? t('the picked domain')) })
         }
         checked={form.shared}
         disabled={!domain && !(initial && !wasShared)}
         onChange={(e) => set('shared', e.currentTarget.checked)}
       />
       <BodyEditor
-        label="Body"
+        label={t('Body')}
         format={form.format}
         onFormat={(f) => set('format', f)}
         value={form.body}
@@ -130,7 +131,7 @@ function Editor({ id, initial }: { id: string | null; initial?: { name: string; 
       />
       <Group gap="xs">
         <Button onClick={submit} loading={save.isPending} disabled={!form.name.trim()}>
-          Save template
+          {t('Save template')}
         </Button>
         {id && (
           <Button
@@ -138,13 +139,13 @@ function Editor({ id, initial }: { id: string | null; initial?: { name: string; 
             color="red"
             ml="auto"
             onClick={async () => {
-              if (!(await confirm('Delete this template?', 'Emails already written from it are not affected.', { danger: true, label: 'Delete' }))) return
+              if (!(await confirm(t('Delete this template?'), t('Emails already written from it are not affected.'), { danger: true, label: t('Delete') }))) return
               await remove.mutateAsync()
               if (tab?.solo) tab.close()
               else navigate('/templates')
             }}
           >
-            Delete
+            {t('Delete')}
           </Button>
         )}
       </Group>

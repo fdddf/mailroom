@@ -11,6 +11,7 @@ import { useSession } from '../hooks'
 import { HtmlFrame } from './mail'
 import { VisualEditor } from './VisualEditor'
 import classes from '../dashboard.module.css'
+import { locale, t } from '../i18n'
 
 export type BodyFormat = 'text' | 'html'
 export type Draft = { subject: string; body: string; format: BodyFormat }
@@ -19,7 +20,7 @@ type Purpose = 'email' | 'reply' | 'broadcast' | 'template'
 // The message field: text, or HTML edited visually, as source, or previewed.
 type HtmlView = 'visual' | 'source' | 'preview'
 export function BodyEditor({
-  label = 'Message',
+  label = t('Message'),
   description,
   format,
   onFormat,
@@ -65,9 +66,9 @@ export function BodyEditor({
               value={view}
               onChange={(v) => setView(v as HtmlView)}
               data={[
-                { value: 'visual', label: 'Visual' },
-                { value: 'source', label: 'Source' },
-                { value: 'preview', label: 'Preview' },
+                { value: 'visual', label: t('Visual') },
+                { value: 'source', label: t('Source') },
+                { value: 'preview', label: t('Preview') },
               ]}
             />
           )}
@@ -78,7 +79,7 @@ export function BodyEditor({
               onFormat(v as BodyFormat)
             }}
             data={[
-              { value: 'text', label: 'Plain text' },
+              { value: 'text', label: t('Plain text') },
               { value: 'html', label: 'HTML' },
             ]}
           />
@@ -121,8 +122,8 @@ export function TemplatePicker({ onApply }: { onApply: (draft: Draft) => void })
     <Select
       size="xs"
       w={200}
-      aria-label="Start from a template"
-      placeholder="Use a template…"
+      aria-label={t('Start from a template')}
+      placeholder={t('Use a template…')}
       leftSection={<IconTemplate size={14} />}
       data={items.map((t) => ({ value: String(t.id), label: t.name }))}
       // Always back to the placeholder: picking is an action, not a setting.
@@ -219,10 +220,10 @@ export function AiAssist({
         controller.signal,
       )
       // A stream that ended without a verdict (a dropped connection).
-      patchLast((e) => (e.draft || e.error ? e : { ...e, error: 'The answer was cut off. Try again.' }))
+      patchLast((e) => (e.draft || e.error ? e : { ...e, error: t('The answer was cut off. Try again.') }))
     } catch (err) {
       const stopped = (err as Error).name === 'AbortError'
-      patchLast((e) => ({ ...e, error: stopped ? 'Stopped.' : errorText(err) }))
+      patchLast((e) => ({ ...e, error: stopped ? t('Stopped.') : errorText(err) }))
     } finally {
       setBusy(false)
       abort.current = null
@@ -236,7 +237,7 @@ export function AiAssist({
   return (
     <>
       <Button size={size} variant="light" leftSection={<IconSparkles size={14} />} onClick={open}>
-        {purpose === 'reply' ? 'Draft with AI' : 'Write with AI'}
+        {purpose === 'reply' ? t('Draft with AI') : t('Write with AI')}
       </Button>
       {/* No overlay and no focus trap: the editor beside it stays usable. */}
       <Drawer
@@ -244,7 +245,7 @@ export function AiAssist({
         onClose={close}
         position="left"
         size={520}
-        title="Write with AI"
+        title={t('Write with AI')}
         withOverlay={false}
         closeOnClickOutside={false}
         lockScroll={false}
@@ -254,9 +255,9 @@ export function AiAssist({
       >
         {providers.length === 0 ? (
           <Stack>
-            <Text size="sm">No AI provider is set up yet. Add a Claude or OpenAI-compatible API key first.</Text>
+            <Text size="sm">{t('No AI provider is set up yet. Add a Claude or OpenAI-compatible API key first.')}</Text>
             <Button component={Link} to="/ai" onClick={close} w="fit-content">
-              Set up AI
+              {t('Set up AI')}
             </Button>
           </Stack>
         ) : (
@@ -266,8 +267,8 @@ export function AiAssist({
                 {exchanges.length === 0 && (
                   <Text size="sm" c="dimmed">
                     {purpose === 'reply'
-                      ? 'Say what the reply should get across; the email you are answering is included. Then ask for changes until it reads right.'
-                      : 'Describe the email: who it is for, what it announces or asks, the tone. Then ask for changes until it reads right.'}
+                      ? t('Say what the reply should get across; the email you are answering is included. Then ask for changes until it reads right.')
+                      : t('Describe the email: who it is for, what it announces or asks, the tone. Then ask for changes until it reads right.')}
                   </Text>
                 )}
                 {exchanges.map((e, i) => {
@@ -282,11 +283,11 @@ export function AiAssist({
                         <Group gap="xs">
                           <Loader size="xs" />
                           <Text size="xs" c="dimmed">
-                            Writing… {e.progress.toLocaleString()} characters
+                            {t('Writing… {count} characters', { count: e.progress.toLocaleString(locale) })}
                           </Text>
                         </Group>
                       )}
-                      {e.error && <Alert color={e.error === 'Stopped.' ? 'gray' : 'red'} p="xs">{e.error}</Alert>}
+                      {e.error && <Alert color={e.error === t('Stopped.') ? 'gray' : 'red'} p="xs">{e.error}</Alert>}
                       {e.draft && (
                         <Paper withBorder p="sm" radius="md">
                           <Stack gap="xs">
@@ -301,7 +302,7 @@ export function AiAssist({
                                 {e.provider}
                               </Text>
                               <Button size="xs" onClick={() => onApply(e.draft!)}>
-                                Use this
+                                {t('Use this')}
                               </Button>
                             </Group>
                           </Stack>
@@ -316,13 +317,13 @@ export function AiAssist({
 
             <Stack gap={6} pt="sm" style={{ borderTop: '1px solid var(--mantine-color-default-border)' }}>
               <Textarea
-                aria-label="Your request"
+                aria-label={t('Your request')}
                 placeholder={
                   following
-                    ? 'Ask for a change: shorter, warmer, add a discount code…'
+                    ? t('Ask for a change: shorter, warmer, add a discount code…')
                     : purpose === 'reply'
-                      ? 'e.g. Thank them, say the fix ships in 2.3 next week, offer a refund meanwhile'
-                      : 'e.g. Announce AppShots 2.0: batch export and new device frames, 30% off this week'
+                      ? t('e.g. Thank them, say the fix ships in 2.3 next week, offer a refund meanwhile')
+                      : t('e.g. Announce AppShots 2.0: batch export and new device frames, 30% off this week')
                 }
                 autosize
                 minRows={2}
@@ -335,12 +336,12 @@ export function AiAssist({
               />
               <Group justify="space-between" gap="xs">
                 <Group gap="sm">
-                  {!following && hasDraft && <Checkbox size="xs" label="Start from the current draft" checked={revise} onChange={(e) => setRevise(e.currentTarget.checked)} />}
+                  {!following && hasDraft && <Checkbox size="xs" label={t('Start from the current draft')} checked={revise} onChange={(e) => setRevise(e.currentTarget.checked)} />}
                   {providers.length > 1 && (
                     <Select
                       size="xs"
                       w={170}
-                      aria-label="AI provider"
+                      aria-label={t('AI provider')}
                       data={providers.map((p) => ({ value: String(p.id), label: p.name }))}
                       value={providerId ?? String(providers.find((p) => p.isDefault)?.id ?? providers[0]!.id)}
                       onChange={setProviderId}
@@ -349,22 +350,22 @@ export function AiAssist({
                   )}
                   {exchanges.length > 0 && !busy && (
                     <Button size="compact-xs" variant="subtle" color="gray" onClick={() => setExchanges([])}>
-                      New conversation
+                      {t('New conversation')}
                     </Button>
                   )}
                 </Group>
                 {busy ? (
                   <Button variant="default" onClick={() => abort.current?.abort()}>
-                    Stop
+                    {t('Stop')}
                   </Button>
                 ) : (
                   <Button onClick={ask} disabled={!input.trim()} leftSection={<IconSparkles size={16} />}>
-                    {following ? 'Revise' : last?.error ? 'Try again' : 'Write'}
+                    {following ? t('Revise') : last?.error ? t('Try again') : t('Write')}
                   </Button>
                 )}
               </Group>
               <Text size="xs" c="dimmed">
-                Read a draft before sending: check names, dates, prices and links.
+                {t('Read a draft before sending: check names, dates, prices and links.')}
               </Text>
             </Stack>
           </>
@@ -384,7 +385,7 @@ function Thinking({ text, live }: { text: string; live: boolean }) {
         <Group gap={6}>
           {live ? <Loader size={12} /> : <IconChevronRight size={12} style={{ transform: shown ? 'rotate(90deg)' : undefined }} />}
           <Text size="xs" c="dimmed" fw={600}>
-            {live ? 'Thinking…' : text ? 'Thinking' : 'No reasoning was shared'}
+            {live ? t('Thinking…') : text ? t('Thinking') : t('No reasoning was shared')}
           </Text>
         </Group>
       </UnstyledButton>
@@ -396,7 +397,7 @@ function Thinking({ text, live }: { text: string; live: boolean }) {
 export function NoProviderHint() {
   return (
     <Text size="xs" c="dimmed">
-      Want help writing? <Anchor component={Link} to="/ai" size="xs">Set up an AI provider</Anchor>.
+      {t('Want help writing?')} <Anchor component={Link} to="/ai" size="xs">{t('Set up an AI provider')}</Anchor>
     </Text>
   )
 }

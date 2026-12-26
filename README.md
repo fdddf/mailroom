@@ -12,6 +12,7 @@ A self-hosted mail center for your own domains, running entirely on your Cloudfl
 - **Sign-up forms**: paste a form into any website, with no server: Turnstile bot protection and double opt-in by email.
 - **Integration API**: per-domain API keys to send email and manage contacts from your other systems (`/v1`), and signed webhooks when mail arrives or a delivery status changes.
 - **MCP server**: let an AI assistant such as Claude Code, ChatGPT or Claude add contacts, draft, test and send broadcasts, or send an email, at once or from a draft (its own or one from the dashboard) (`/mcp`, with an API key or OAuth sign-in).
+- **Languages**: the dashboard and the pages visitors see (unsubscribe, sign-up confirmation and its email, link warning, OAuth approval) in English, Simplified and Traditional Chinese, German, Japanese, Korean, French, Italian and Portuguese. They follow the browser’s language, and the dashboard has a switcher. The API and MCP answer in English.
 
 Everything is one Worker: the dashboard is served as static assets, and there is no server to run.
 

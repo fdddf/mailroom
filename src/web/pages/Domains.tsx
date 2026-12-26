@@ -28,14 +28,15 @@ import { setDomain } from '../domain'
 import { fmt, useAction, useSession } from '../hooks'
 import { useTab, useTabTitle } from '../components/tabs'
 import { Copyable, ListPanel, ListRow, MasterDetail, PageHeader, confirm } from '../components/ui'
+import { t, tp } from '../i18n'
 
 // The Worker's name in wrangler.jsonc, for the Email Routing command.
 const WORKER = 'mailroom'
 const QUEUE = 'mailroom-events'
 const SENDING_EVENTS = ['delivered', 'deferred', 'bounced', 'failed', 'rejected', 'complained'].map((e) => `message.${e}`).join(',')
 
-const SCOPES = { send: 'Send email', drafts: 'Drafts (MCP)', contacts: 'Manage contacts', broadcasts: 'Broadcasts (MCP)' } as const
-const EVENTS = { 'mail.received': 'Mail received', 'mail.status': 'Delivery status' } as const
+const SCOPES = { send: t('Send email'), drafts: t('Drafts (MCP)'), contacts: t('Manage contacts'), broadcasts: t('Broadcasts (MCP)') } as const
+const EVENTS = { 'mail.received': t('Mail received'), 'mail.status': t('Delivery status') } as const
 
 // Our domains: add one, then everything needed to bring it online and to let
 // other systems use it.
@@ -45,14 +46,14 @@ export function DomainsPage() {
 
   const listView = (
     <Stack gap="sm">
-      <ListPanel empty="No domains yet" loading={list.isPending}>
+      <ListPanel empty={t('No domains yet')} loading={list.isPending}>
         {(list.data?.items ?? []).map((d) => (
           <ListRow
             key={d.id}
             to={`/domains/${d.id}`}
             active={String(d.id) === id}
             who={d.name}
-            meta={[d.brand, `${d.mailboxes} mailbox${d.mailboxes === 1 ? '' : 'es'}`, `${d.contacts} subscribed`].filter(Boolean).join(' · ')}
+            meta={[d.brand, tp(d.mailboxes, '{count} mailbox', '{count} mailboxes'), t('{count} subscribed', { count: d.contacts })].filter(Boolean).join(' · ')}
           />
         ))}
       </ListPanel>
@@ -63,7 +64,7 @@ export function DomainsPage() {
 
   return (
     <>
-      <PageHeader title="Domains" />
+      <PageHeader title={t('Domains')} />
       <MasterDetail list={listView} backTo="/domains" detail={id ? <DomainDetail key={id} id={id} /> : null} />
     </>
   )
@@ -72,7 +73,7 @@ export function DomainsPage() {
 function AddDomain() {
   const navigate = useNavigate()
   const [form, setForm] = useState({ name: '', brand: '', mailbox: 'hello' })
-  const add = useAction(() => call(api.domains.$post({ json: form })), { invalidate: [['domains']], success: (d) => `Added ${d.name}` })
+  const add = useAction(() => call(api.domains.$post({ json: form })), { invalidate: [['domains']], success: (d) => t('Added {name}', { name: d.name }) })
   return (
     <Paper
       withBorder
@@ -88,20 +89,20 @@ function AddDomain() {
     >
       <Stack gap="xs">
         <Text fw={600} size="sm">
-          Add a domain
+          {t('Add a domain')}
         </Text>
-        <TextInput label="Domain" placeholder="example.com" value={form.name} onChange={(e) => setForm({ ...form, name: e.currentTarget.value })} required />
-        <TextInput label="Brand" description="How its mail signs off, e.g. on the unsubscribe page" placeholder="Example Studio" value={form.brand} onChange={(e) => setForm({ ...form, brand: e.currentTarget.value })} maxLength={100} />
+        <TextInput label={t('Domain')} placeholder="example.com" value={form.name} onChange={(e) => setForm({ ...form, name: e.currentTarget.value })} required />
+        <TextInput label={t('Brand')} description={t('How its mail signs off, e.g. on the unsubscribe page')} placeholder={t('Example Studio')} value={form.brand} onChange={(e) => setForm({ ...form, brand: e.currentTarget.value })} maxLength={100} />
         <TextInput
-          label="First mailbox"
-          description="Its default sender; empty for none yet"
+          label={t('First mailbox')}
+          description={t('Its default sender; empty for none yet')}
           value={form.mailbox}
           onChange={(e) => setForm({ ...form, mailbox: e.currentTarget.value })}
           rightSection={<Text size="xs" c="dimmed" pr="xs">{`@${form.name || 'domain'}`}</Text>}
           rightSectionWidth={Math.min(220, 24 + 7 * (form.name || 'domain').length)}
         />
         <Button type="submit" loading={add.isPending} leftSection={<IconPlus size={16} />}>
-          Add domain
+          {t('Add domain')}
         </Button>
       </Stack>
     </Paper>
@@ -133,15 +134,16 @@ function DomainDetail({ id }: { id: string }) {
   if (error) return <Text c="red">{errorText(error)}</Text>
   return (
     <Stack gap="xl">
-      <Group justify="space-between" align="flex-start">
+      {/* Room on the right for the pane’s own-tab button. */}
+      <Group justify="space-between" align="flex-start" pr="xl">
         <div>
           <Title order={3}>{d.name}</Title>
           <Text size="sm" c="dimmed">
-            Added {fmt(d.createdAt)}
+            {t('Added {name}', { name: fmt(d.createdAt) })}
           </Text>
         </div>
         <Button variant="light" onClick={() => setDomain(d.id)}>
-          Work in this domain
+          {t('Work in this domain')}
         </Button>
       </Group>
       <Setup id={id} name={d.name} />
@@ -155,26 +157,32 @@ function DomainDetail({ id }: { id: string }) {
 }
 
 const CHECKS = {
-  receiving: { label: 'Mail is routed to Cloudflare (MX)', fix: 'Enable Email Routing' },
-  spf: { label: 'SPF allows Cloudflare', fix: 'Enable Email Routing' },
-  sending: { label: 'Onboarded to Email Sending (bounce domain)', fix: 'Enable Email Sending' },
-  dmarc: { label: 'DMARC policy', fix: 'Optional, but mail providers trust it: add a TXT record at _dmarc' },
+  receiving: { label: t('Mail is routed to Cloudflare (MX)'), fix: t('Enable Email Routing') },
+  spf: { label: t('SPF allows Cloudflare'), fix: t('Enable Email Routing') },
+  sending: { label: t('Onboarded to Email Sending (bounce domain)'), fix: t('Enable Email Sending') },
+  dmarc: { label: t('DMARC policy'), fix: t('Optional, but mail providers trust it: add a TXT record at _dmarc') },
 } as const
+
+// What the DNS check found: its own words are translated, records stay as they are.
+const checkDetail = (detail: string) => {
+  const missing = /^No records at (.+)$/.exec(detail)
+  return missing ? t('No records at {host}', { host: missing[1]! }) : t(detail)
+}
 
 function Setup({ id, name }: { id: string; name: string }) {
   const { data: session } = useSession()
   const checks = useQuery({ queryKey: ['domain-checks', id], queryFn: () => call(api.domains[':id'].checks.$get({ param: { id } })), staleTime: 60_000 })
   const [to, setTo] = useState('')
-  const test = useAction(() => call(api.domains[':id'].test.$post({ param: { id }, json: { to } })), { success: `Test email sent to ${to} — check its inbox and spam folder` })
+  const test = useAction(() => call(api.domains[':id'].test.$post({ param: { id }, json: { to } })), { success: t('Test email sent to {address} — check its inbox and spam folder', { address: to }) })
   const base = session?.publicUrl ?? ''
 
   return (
     <Section
-      title="Setup"
-      description="Run these once per domain, with Wrangler logged in to the Cloudflare account that has the domain. The checks read public DNS, so changes can take a few minutes to show."
+      title={t('Setup')}
+      description={t('Run these once per domain, with Wrangler logged in to the Cloudflare account that has the domain. The checks read public DNS, so changes can take a few minutes to show.')}
       action={
         <Button variant="subtle" size="xs" leftSection={<IconRefresh size={14} />} loading={checks.isFetching} onClick={() => checks.refetch()}>
-          Check again
+          {t('Check again')}
         </Button>
       }
     >
@@ -195,7 +203,7 @@ function Setup({ id, name }: { id: string; name: string }) {
                 <div style={{ minWidth: 0 }}>
                   <Text size="sm">{CHECKS[c.id].label}</Text>
                   <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
-                    {c.detail}
+                    {checkDetail(c.detail)}
                     {c.ok === false && ` — ${CHECKS[c.id].fix}`}
                   </Text>
                 </div>
@@ -206,25 +214,24 @@ function Setup({ id, name }: { id: string; name: string }) {
       </Paper>
 
       <Text size="sm" fw={600} mt="xs">
-        1. Sending: onboard the domain to Email Sending (adds its SPF, DKIM and bounce records)
+        {t('1. Sending: onboard the domain to Email Sending (adds its SPF, DKIM and bounce records)')}
       </Text>
       <Copyable value={`npx wrangler email sending enable ${name}`} />
       <Text size="sm" fw={600}>
-        2. Receiving: turn on Email Routing and send every address to Mailroom
+        {t('2. Receiving: turn on Email Routing and send every address to Mailroom')}
       </Text>
       <Copyable value={`npx wrangler email routing enable ${name}\nnpx wrangler email routing rules update ${name} catch-all --action-type worker --action-value ${WORKER} --enabled true`} />
       <Text size="xs" c="dimmed">
-        Rules for single addresses (e.g. forwarding one to a personal inbox) take precedence over the catch-all. Whether mail to an address without a mailbox is kept is
-        decided under Settings below.
+        {t('Rules for single addresses (e.g. forwarding one to a personal inbox) take precedence over the catch-all. Whether mail to an address without a mailbox is kept is decided under Settings below.')}
       </Text>
       <Text size="sm" fw={600}>
-        3. Delivery status: subscribe the event queue to the domain (needs its zone id, shown in the dashboard&apos;s domain overview)
+        {t('3. Delivery status: subscribe the event queue to the domain (needs its zone id, shown in the dashboard’s domain overview)')}
       </Text>
       <Copyable
         value={`npx wrangler queues subscription create ${QUEUE} --source email.sending --zone-id <ZONE_ID> --domain ${name} --events ${SENDING_EVENTS} --name ${name.replace(/\./g, '-')}-delivery`}
       />
       <Text size="sm" fw={600}>
-        4. Send a test email
+        {t('4. Send a test email')}
       </Text>
       <Group
         component="form"
@@ -235,14 +242,14 @@ function Setup({ id, name }: { id: string; name: string }) {
           test.mutate()
         }}
       >
-        <TextInput placeholder="you@gmail.com" type="email" required value={to} onChange={(e) => setTo(e.currentTarget.value)} style={{ flex: 1 }} aria-label="Test recipient" />
+        <TextInput placeholder="you@gmail.com" type="email" required value={to} onChange={(e) => setTo(e.currentTarget.value)} style={{ flex: 1 }} aria-label={t('Test recipient')} />
         <Button type="submit" variant="default" loading={test.isPending} disabled={!session?.canEmail}>
-          Send test
+          {t('Send test')}
         </Button>
       </Group>
       {base && (
         <Text size="xs" c="dimmed">
-          Unsubscribe links and images in this domain&apos;s email point to {base}.
+          {t('Unsubscribe links and images in this domain’s email point to {url}.', { url: base })}
         </Text>
       )}
     </Section>
@@ -253,29 +260,29 @@ type DomainRow = { brand: string; catchAll: boolean; footer: string; about: stri
 
 function Settings({ id, initial }: { id: string; initial: DomainRow }) {
   const [form, setForm] = useState({ brand: initial.brand, catchAll: initial.catchAll, footer: initial.footer, about: initial.about })
-  const save = useAction(() => call(api.domains[':id'].$patch({ param: { id }, json: form })), { invalidate: [['domain', id], ['domains'], ['session']], success: 'Saved' })
+  const save = useAction(() => call(api.domains[':id'].$patch({ param: { id }, json: form })), { invalidate: [['domain', id], ['domains'], ['session']], success: t('Saved') })
   const changed = JSON.stringify(form) !== JSON.stringify({ brand: initial.brand, catchAll: initial.catchAll, footer: initial.footer, about: initial.about })
   return (
-    <Section title="Settings">
-      <TextInput label="Brand" description="Shown on the unsubscribe page and in the default broadcast footer" placeholder={initial.name} value={form.brand} onChange={(e) => setForm({ ...form, brand: e.currentTarget.value })} maxLength={100} />
+    <Section title={t('Settings')}>
+      <TextInput label={t('Brand')} description={t('Shown on the unsubscribe page and in the default broadcast footer')} placeholder={initial.name} value={form.brand} onChange={(e) => setForm({ ...form, brand: e.currentTarget.value })} maxLength={100} />
       <Switch
-        label="Keep mail for addresses without a mailbox (catch-all)"
-        description="Off: mail to any address that is not a mailbox is refused"
+        label={t('Keep mail for addresses without a mailbox (catch-all)')}
+        description={t('Off: mail to any address that is not a mailbox is refused')}
         checked={form.catchAll}
         onChange={(e) => setForm({ ...form, catchAll: e.currentTarget.checked })}
       />
       <TextInput
-        label="Broadcast footer"
-        description="The line before the unsubscribe link in every broadcast"
+        label={t('Broadcast footer')}
+        description={t('The line before the unsubscribe link in every broadcast')}
         placeholder={`You are receiving this because you subscribed to ${form.brand || initial.name} updates.`}
         value={form.footer}
         onChange={(e) => setForm({ ...form, footer: e.currentTarget.value })}
         maxLength={300}
       />
       <Textarea
-        label="About, for the writing assistant"
-        description="Who writes this domain's email and for whom; it is given to the AI with every draft"
-        placeholder="An independent studio making apps for … Our customers are …"
+        label={t('About, for the writing assistant')}
+        description={t('Who writes this domain\'s email and for whom; it is given to the AI with every draft')}
+        placeholder={t('An independent studio making apps for … Our customers are …')}
         autosize
         minRows={2}
         maxRows={8}
@@ -284,7 +291,7 @@ function Settings({ id, initial }: { id: string; initial: DomainRow }) {
         maxLength={2000}
       />
       <Button w="fit-content" onClick={() => save.mutate()} loading={save.isPending} disabled={!changed}>
-        Save settings
+        {t('Save settings')}
       </Button>
     </Section>
   )
@@ -296,22 +303,22 @@ function ApiKeys({ id, name }: { id: string; name: string }) {
   const [form, setForm] = useState({ name: '', scopes: ['send', 'contacts'] as (keyof typeof SCOPES)[] })
   const invalidate = { invalidate: [['domain-keys', id], ['domains']] }
   const create = useAction(() => call(api.domains[':id'].keys.$post({ param: { id }, json: form })), invalidate)
-  const revoke = useAction((keyId: number) => call(api.domains[':id'].keys[':keyId'].$delete({ param: { id, keyId: String(keyId) } })), { ...invalidate, success: 'Key revoked' })
+  const revoke = useAction((keyId: number) => call(api.domains[':id'].keys[':keyId'].$delete({ param: { id, keyId: String(keyId) } })), { ...invalidate, success: t('Key revoked') })
   const base = session?.publicUrl ?? 'https://mailroom.example.com'
 
   const reveal = useAction((keyId: number) => call(api.domains[':id'].keys[':keyId'].reveal.$get({ param: { id, keyId: String(keyId) } })))
 
-  const showKey = (key: string, title = 'Your new API key') =>
+  const showKey = (key: string, title = t('Your new API key')) =>
     modals.open({
       title,
       size: 'lg',
       children: (
         <Stack>
-          <Alert color="yellow">Keep it on your servers only, never in an app or a web page. Anyone with it can use this domain as far as its permissions go; if it leaks, revoke it.</Alert>
+          <Alert color="yellow">{t('Keep it on your servers only, never in an app or a web page. Anyone with it can use this domain as far as its permissions go; if it leaks, revoke it.')}</Alert>
           <Copyable value={key} />
-          <Text size="sm">Try it:</Text>
+          <Text size="sm">{t('Try it:')}</Text>
           <Copyable value={`curl ${base}/v1/domain -H "Authorization: Bearer ${key}"`} />
-          <Text size="sm">Or add it to Claude Code:</Text>
+          <Text size="sm">{t('Or add it to Claude Code:')}</Text>
           <Copyable value={`claude mcp add --transport http mailroom-${name} ${base}/mcp/${name} --header "Authorization: Bearer ${key}"`} />
         </Stack>
       ),
@@ -319,11 +326,10 @@ function ApiKeys({ id, name }: { id: string; name: string }) {
 
   return (
     <Section
-      title="API keys"
+      title={t('API keys')}
       description={
         <>
-          For your own servers and apps, to send email from {name} and manage its contacts through the API ({base}/v1, see docs/api.md), or for an AI assistant through MCP ({base}/mcp/{name}, see
-          docs/mcp.md). A key works for this domain only.
+          {t('For your own servers and apps, to send email from {domain} and manage its contacts through the API ({api}, see docs/api.md), or for an AI assistant through MCP ({mcp}, see docs/mcp.md). A key works for this domain only.', { domain: name, api: `${base}/v1`, mcp: `${base}/mcp/${name}` })}
         </>
       }
     >
@@ -346,7 +352,7 @@ function ApiKeys({ id, name }: { id: string; name: string }) {
                       ))}
                     </Group>
                     <Text size="xs" c="dimmed">
-                      {k.lastUsedAt ? `Last used ${fmt(k.lastUsedAt)}` : 'Never used'}
+                      {k.lastUsedAt ? t('Last used {date}', { date: fmt(k.lastUsedAt) }) : t('Never used')}
                     </Text>
                   </Table.Td>
                   <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
@@ -357,15 +363,15 @@ function ApiKeys({ id, name }: { id: string; name: string }) {
                         loading={reveal.isPending && reveal.variables === k.id}
                         onClick={async () => {
                           const r = await reveal.mutateAsync(k.id).catch(() => null)
-                          if (r) showKey(r.key, `API key “${k.name}”`)
+                          if (r) showKey(r.key, t('API key “{name}”', { name: k.name }))
                         }}
                       >
-                        Show
+                        {t('Show')}
                       </Button>
                     ) : (
-                      <Tooltip label="Made before keys were kept, so it cannot be shown again. Make a new key if you need it." multiline w={240}>
+                      <Tooltip label={t('Made before keys were kept, so it cannot be shown again. Make a new key if you need it.')} multiline w={240}>
                         <Text span size="xs" c="dimmed" mr="xs">
-                          Not viewable
+                          {t('Not viewable')}
                         </Text>
                       </Tooltip>
                     )}
@@ -373,9 +379,9 @@ function ApiKeys({ id, name }: { id: string; name: string }) {
                       size="compact-sm"
                       variant="subtle"
                       color="red"
-                      onClick={async () => (await confirm(`Revoke “${k.name}”?`, 'Anything using it stops working at once.', { danger: true, label: 'Revoke' })) && revoke.mutate(k.id)}
+                      onClick={async () => (await confirm(t('Revoke “{name}”?', { name: k.name }), t('Anything using it stops working at once.'), { danger: true, label: t('Revoke') })) && revoke.mutate(k.id)}
                     >
-                      Revoke
+                      {t('Revoke')}
                     </Button>
                   </Table.Td>
                 </Table.Tr>
@@ -396,7 +402,7 @@ function ApiKeys({ id, name }: { id: string; name: string }) {
           showKey(row.key)
         }}
       >
-        <TextInput label="New key" placeholder="e.g. website, billing server" value={form.name} onChange={(e) => setForm({ ...form, name: e.currentTarget.value })} maxLength={60} required style={{ flex: '1 1 200px' }} />
+        <TextInput label={t('New key')} placeholder={t('e.g. website, billing server')} value={form.name} onChange={(e) => setForm({ ...form, name: e.currentTarget.value })} maxLength={60} required style={{ flex: '1 1 200px' }} />
         <Checkbox.Group value={form.scopes} onChange={(v) => setForm({ ...form, scopes: v as (keyof typeof SCOPES)[] })}>
           <Group gap="sm" pb={8}>
             {Object.entries(SCOPES).map(([value, label]) => (
@@ -405,7 +411,7 @@ function ApiKeys({ id, name }: { id: string; name: string }) {
           </Group>
         </Checkbox.Group>
         <Button type="submit" variant="default" loading={create.isPending} disabled={!form.scopes.length}>
-          Create key
+          {t('Create key')}
         </Button>
       </Group>
     </Section>
@@ -418,18 +424,17 @@ function ConnectedApps({ id, name }: { id: string; name: string }) {
   const apps = useQuery({ queryKey: ['domain-apps', id], queryFn: () => call(api.domains[':id'].apps.$get({ param: { id } })) })
   const revoke = useAction((grantId: number) => call(api.domains[':id'].apps[':grantId'].$delete({ param: { id, grantId: String(grantId) } })), {
     invalidate: [['domain-apps', id]],
-    success: 'App disconnected',
+    success: t('App disconnected'),
   })
   const base = session?.publicUrl ?? 'https://mailroom.example.com'
   const host = (clientId: string) => (clientId.startsWith('https://') ? new URL(clientId).host : '')
 
   return (
     <Section
-      title="Connected apps"
+      title={t('Connected apps')}
       description={
         <>
-          AI assistants that signed in to the MCP server for this domain, such as ChatGPT or Claude. Add this domain's own address as a connector in the app; it asks for the
-          dashboard password and what it may do. Each domain has its own address, so each can be added. See docs/mcp.md.
+          {t('AI assistants that signed in to the MCP server for this domain, such as ChatGPT or Claude. Add this domain’s own address as a connector in the app; it asks for the dashboard password and what it may do. Each domain has its own address, so each can be added. See docs/mcp.md.')}
         </>
       }
     >
@@ -443,7 +448,7 @@ function ConnectedApps({ id, name }: { id: string; name: string }) {
                   <Table.Td>
                     <Group gap={6}>
                       <Text size="sm" fw={600}>
-                        {a.name || 'Unnamed app'}
+                        {a.name || t('Unnamed app')}
                       </Text>
                       {host(a.clientId) && <Code>{host(a.clientId)}</Code>}
                       {a.scopes.map((s) => (
@@ -453,7 +458,7 @@ function ConnectedApps({ id, name }: { id: string; name: string }) {
                       ))}
                     </Group>
                     <Text size="xs" c="dimmed">
-                      Connected {fmt(a.createdAt)} · {a.lastUsedAt ? `last used ${fmt(a.lastUsedAt)}` : 'not used yet'}
+                      {t('Connected {date}', { date: fmt(a.createdAt) })} · {a.lastUsedAt ? t('last used {date}', { date: fmt(a.lastUsedAt) }) : t('not used yet')}
                     </Text>
                   </Table.Td>
                   <Table.Td ta="right">
@@ -462,11 +467,11 @@ function ConnectedApps({ id, name }: { id: string; name: string }) {
                       variant="subtle"
                       color="red"
                       onClick={async () =>
-                        (await confirm(`Disconnect “${a.name || 'this app'}”?`, 'It is signed out at once, and has to be approved again to come back.', { danger: true, label: 'Disconnect' })) &&
+                        (await confirm(t('Disconnect “{name}”?', { name: a.name || t('this app') }), t('It is signed out at once, and has to be approved again to come back.'), { danger: true, label: t('Disconnect') })) &&
                         revoke.mutate(a.id)
                       }
                     >
-                      Disconnect
+                      {t('Disconnect')}
                     </Button>
                   </Table.Td>
                 </Table.Tr>
@@ -476,7 +481,7 @@ function ConnectedApps({ id, name }: { id: string; name: string }) {
         </Paper>
       ) : (
         <Text size="sm" c="dimmed">
-          {apps.isLoading ? 'Loading…' : 'No app is connected.'}
+          {apps.isLoading ? t('Loading…') : t('No app is connected.')}
         </Text>
       )}
     </Section>
@@ -488,18 +493,18 @@ function Webhooks({ id }: { id: string }) {
   const [form, setForm] = useState({ url: '', events: ['mail.received'] as (keyof typeof EVENTS)[] })
   const invalidate = { invalidate: [['domain-webhooks', id], ['domains']] }
   const hookParam = (hookId: number) => ({ id, hookId: String(hookId) })
-  const create = useAction(() => call(api.domains[':id'].webhooks.$post({ param: { id }, json: form })), { ...invalidate, success: 'Webhook added' })
+  const create = useAction(() => call(api.domains[':id'].webhooks.$post({ param: { id }, json: form })), { ...invalidate, success: t('Webhook added') })
   const patch = useAction(({ hookId, enabled }: { hookId: number; enabled: boolean }) => call(api.domains[':id'].webhooks[':hookId'].$patch({ param: hookParam(hookId), json: { enabled } })), invalidate)
-  const remove = useAction((hookId: number) => call(api.domains[':id'].webhooks[':hookId'].$delete({ param: hookParam(hookId) })), { ...invalidate, success: 'Webhook deleted' })
+  const remove = useAction((hookId: number) => call(api.domains[':id'].webhooks[':hookId'].$delete({ param: hookParam(hookId) })), { ...invalidate, success: t('Webhook deleted') })
   const test = useAction((hookId: number) => call(api.domains[':id'].webhooks[':hookId'].test.$post({ param: hookParam(hookId), json: {} })), {
     ...invalidate,
-    success: (r) => (r.ok ? `Delivered (HTTP ${r.status})` : `Not delivered: ${r.status ? `HTTP ${r.status}` : r.error}`),
+    success: (r) => (r.ok ? t('Delivered (HTTP {status})', { status: r.status! }) : t('Not delivered: {reason}', { reason: r.status ? `HTTP ${r.status}` : String(r.error) })),
   })
 
   return (
     <Section
-      title="Webhooks"
-      description="Your URL gets a signed POST when mail arrives or a sent email's delivery status changes, so another system can act on it (docs/api.md#webhooks)."
+      title={t('Webhooks')}
+      description={t('Your URL gets a signed POST when mail arrives or a sent email\'s delivery status changes, so another system can act on it (docs/api.md#webhooks).')}
     >
       {(hooks.data?.items ?? []).map((h) => (
         <Paper key={h.id} withBorder p="sm">
@@ -508,7 +513,7 @@ function Webhooks({ id }: { id: string }) {
               <Text size="sm" fw={600} style={{ overflowWrap: 'anywhere' }}>
                 {h.url}
               </Text>
-              <Switch size="sm" checked={h.enabled} onChange={(e) => patch.mutate({ hookId: h.id, enabled: e.currentTarget.checked })} aria-label="Enabled" />
+              <Switch size="sm" checked={h.enabled} onChange={(e) => patch.mutate({ hookId: h.id, enabled: e.currentTarget.checked })} aria-label={t('Enabled')} />
             </Group>
             <Group gap={4}>
               {h.events.map((e) => (
@@ -517,23 +522,23 @@ function Webhooks({ id }: { id: string }) {
                 </Badge>
               ))}
               <Text size="xs" c="dimmed" ml="xs">
-                {h.lastAt ? `Last delivery ${fmt(h.lastAt)}: ${h.lastStatus ? `HTTP ${h.lastStatus}` : 'failed'}${h.lastError ? ` — ${h.lastError.slice(0, 120)}` : ''}` : 'Nothing delivered yet'}
+                {h.lastAt ? `${t('Last delivery {date}: {status}', { date: fmt(h.lastAt), status: h.lastStatus ? `HTTP ${h.lastStatus}` : t('failed') })}${h.lastError ? ` — ${h.lastError.slice(0, 120)}` : ''}` : t('Nothing delivered yet')}
               </Text>
             </Group>
             <Text size="xs" c="dimmed">
-              Signing secret
+              {t('Signing secret')}
             </Text>
             <Copyable value={h.secret} />
             <Group gap="xs">
               <Button size="compact-sm" variant="default" loading={test.isPending && test.variables === h.id} onClick={() => test.mutate(h.id)}>
-                Send a test event
+                {t('Send a test event')}
               </Button>
               <ActionIcon
                 ml="auto"
                 variant="subtle"
                 color="red"
-                aria-label="Delete webhook"
-                onClick={async () => (await confirm('Delete this webhook?', h.url, { danger: true, label: 'Delete' })) && remove.mutate(h.id)}
+                aria-label={t('Delete webhook')}
+                onClick={async () => (await confirm(t('Delete this webhook?'), h.url, { danger: true, label: t('Delete') })) && remove.mutate(h.id)}
               >
                 <IconTrash size={16} />
               </ActionIcon>
@@ -550,7 +555,7 @@ function Webhooks({ id }: { id: string }) {
           if (await create.mutateAsync().catch(() => null)) setForm({ ...form, url: '' })
         }}
       >
-        <TextInput label="New webhook" placeholder="https://example.com/hooks/mail" type="url" value={form.url} onChange={(e) => setForm({ ...form, url: e.currentTarget.value })} required style={{ flex: '1 1 260px' }} />
+        <TextInput label={t('New webhook')} placeholder="https://example.com/hooks/mail" type="url" value={form.url} onChange={(e) => setForm({ ...form, url: e.currentTarget.value })} required style={{ flex: '1 1 260px' }} />
         <Checkbox.Group value={form.events} onChange={(v) => setForm({ ...form, events: v as (keyof typeof EVENTS)[] })}>
           <Group gap="sm" pb={8}>
             {Object.entries(EVENTS).map(([value, label]) => (
@@ -559,7 +564,7 @@ function Webhooks({ id }: { id: string }) {
           </Group>
         </Checkbox.Group>
         <Button type="submit" variant="default" loading={create.isPending} disabled={!form.events.length}>
-          Add webhook
+          {t('Add webhook')}
         </Button>
       </Group>
     </Section>
@@ -569,16 +574,16 @@ function Webhooks({ id }: { id: string }) {
 function DeleteDomain({ id, name }: { id: string; name: string }) {
   const navigate = useNavigate()
   const tab = useTab()
-  const remove = useAction(() => call(api.domains[':id'].$delete({ param: { id } })), { invalidate: [['domains'], ['session']], success: `Deleted ${name}` })
+  const remove = useAction(() => call(api.domains[':id'].$delete({ param: { id } })), { invalidate: [['domains'], ['session']], success: t('Deleted {name}', { name }) })
   return (
-    <Section title="Delete domain" description="Removes the domain and everything of it here: mailboxes, all its mail and attachments, contacts, broadcasts, templates, API keys and webhooks. Its DNS and Cloudflare settings are left alone.">
+    <Section title={t('Delete domain')} description={t('Removes the domain and everything of it here: mailboxes, all its mail and attachments, contacts, broadcasts, templates, API keys and webhooks. Its DNS and Cloudflare settings are left alone.')}>
       <Button
         w="fit-content"
         color="red"
         variant="light"
         loading={remove.isPending}
         onClick={async () => {
-          const typed = window.prompt(`This cannot be undone. Type ${name} to delete it.`)
+          const typed = window.prompt(t('This cannot be undone. Type {name} to delete it.', { name }))
           if (typed?.trim().toLowerCase() !== name) return
           await remove.mutateAsync()
           setDomain(null)
@@ -586,7 +591,7 @@ function DeleteDomain({ id, name }: { id: string; name: string }) {
           else navigate('/domains')
         }}
       >
-        Delete {name}
+        {t('Delete {name}', { name })}
       </Button>
     </Section>
   )

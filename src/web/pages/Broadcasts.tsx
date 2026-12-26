@@ -8,25 +8,26 @@ import { fmtFull, useAction, useDomainName, useScope } from '../hooks'
 import { AiAssist, BodyEditor, TemplatePicker, type BodyFormat } from '../components/editor'
 import { FromSelect, HtmlFrame, initialSender } from '../components/mail'
 import { ListPanel, ListRow, MasterDetail, MetaList, PageHeader, confirm } from '../components/ui'
+import { t, tp } from '../i18n'
 
 const STATUS = {
-  draft: { label: 'Draft', color: 'gray' },
-  queued: { label: 'Queued', color: 'blue' },
-  sending: { label: 'Sending', color: 'yellow' },
-  sent: { label: 'Sent', color: 'teal' },
-  canceled: { label: 'Stopped', color: 'red' },
+  draft: { label: t('Draft'), color: 'gray' },
+  queued: { label: t('Queued'), color: 'blue' },
+  sending: { label: t('Sending'), color: 'yellow' },
+  sent: { label: t('Sent'), color: 'teal' },
+  canceled: { label: t('Stopped'), color: 'red' },
 } as const
 
 // What became of each recipient's email (lib/broadcast.ts RECIPIENT_STATES).
 const STATES = {
-  delivered: { label: 'Delivered', color: 'teal' },
-  sent: { label: 'Sent, not yet reported', color: 'gray' },
-  delivery_delayed: { label: 'Delayed', color: 'yellow' },
-  bounced: { label: 'Bounced', color: 'red' },
-  complained: { label: 'Marked as spam', color: 'red' },
-  failed: { label: 'Failed', color: 'red' },
-  suppressed: { label: 'Suppressed', color: 'orange' },
-  pending: { label: 'Not sent yet', color: 'blue' },
+  delivered: { label: t('Delivered'), color: 'teal' },
+  sent: { label: t('Sent, not yet reported'), color: 'gray' },
+  delivery_delayed: { label: t('Delayed'), color: 'yellow' },
+  bounced: { label: t('Bounced'), color: 'red' },
+  complained: { label: t('Marked as spam'), color: 'red' },
+  failed: { label: t('Failed'), color: 'red' },
+  suppressed: { label: t('Suppressed'), color: 'orange' },
+  pending: { label: t('Not sent yet'), color: 'blue' },
 } as const
 type State = keyof typeof STATES
 
@@ -56,17 +57,17 @@ export function BroadcastsPage() {
     refetchInterval: (q) => (q.state.data?.data.some((b) => LIVE.has(b.status)) ? 15_000 : false),
   })
   const segments = useSegments()
-  const segmentName = (sid: string | null) => segments.data?.data.find((s) => s.id === sid)?.name ?? '(deleted segment)'
+  const segmentName = (sid: string | null) => segments.data?.data.find((s) => s.id === sid)?.name ?? t('(deleted segment)')
 
   const listView = (
     <Stack gap="sm">
-      <ListPanel empty="No broadcasts yet" loading={list.isPending}>
+      <ListPanel empty={t('No broadcasts yet')} loading={list.isPending}>
         {(list.data?.data ?? []).map((b) => (
           <ListRow
             key={b.id}
             to={`/broadcasts/${b.id}`}
             active={b.id === id}
-            who={b.name || '(untitled)'}
+            who={b.name || t('(untitled)')}
             date={b.sent_at || b.scheduled_at || b.created_at}
             meta={
               <Group gap={6} component="span">
@@ -83,16 +84,16 @@ export function BroadcastsPage() {
       </ListPanel>
       {list.error && <Text c="red" size="sm">{errorText(list.error)}</Text>}
       <Text size="xs" c="dimmed">
-        A broadcast goes to everyone subscribed in one segment of your contacts. Each email gets an unsubscribe link, and people who use it are skipped from then on.
+        {t('A broadcast goes to everyone subscribed in one segment of your contacts. Each email gets an unsubscribe link, and people who use it are skipped from then on.')}
       </Text>
     </Stack>
   )
 
   return (
     <>
-      <PageHeader title="Broadcasts">
+      <PageHeader title={t('Broadcasts')}>
         <Button component={Link} to="/broadcasts/new" leftSection={<IconPlus size={16} />}>
-          New broadcast
+          {t('New broadcast')}
         </Button>
       </PageHeader>
       <MasterDetail
@@ -163,14 +164,14 @@ function Editor({ id, initial }: { id: string | null; initial?: { from?: string 
         }),
       ),
     {
-    success: 'Test email sent — check your inbox',
+    success: t('Test email sent — check your inbox'),
   })
   const send = useAction(
     ({ bid, at }: { bid: string; at: string | undefined }) =>
       call(api.broadcasts[':id'].send.$post({ param: { id: bid }, json: { scheduledAt: at } })),
-    { invalidate: [['broadcasts'], ['broadcast']], success: (r) => `Queued for ${r.recipients} subscriber${r.recipients === 1 ? '' : 's'}; sending starts within a minute` },
+    { invalidate: [['broadcasts'], ['broadcast']], success: (r) => tp(r.recipients, 'Queued for {count} subscriber; sending starts within a minute', 'Queued for {count} subscribers; sending starts within a minute') },
   )
-  const remove = useAction(() => call(api.broadcasts[':id'].$delete({ param: { id: id! } })), { invalidate: [['broadcasts']], success: 'Draft deleted' })
+  const remove = useAction(() => call(api.broadcasts[':id'].$delete({ param: { id: id! } })), { invalidate: [['broadcasts']], success: t('Draft deleted') })
 
   const saveDraft = async () => {
     const result = await save.mutateAsync()
@@ -180,15 +181,15 @@ function Editor({ id, initial }: { id: string | null; initial?: { from?: string 
 
   const sendNow = async () => {
     const segment = segments.data?.data.find((s) => s.id === draft.segmentId)
-    if (!segment) return void (await confirm('Choose a segment', 'A broadcast needs a segment to send to.'))
-    const target = `“${segment.name}” (${segment.subscribers} subscribed)`
+    if (!segment) return void (await confirm(t('Choose a segment'), t('A broadcast needs a segment to send to.')))
+    const target = `“${segment.name}” (${t('{count} subscribed', { count: segment.subscribers! })})`
     const at = when ? new Date(when) : null
     const ok = await confirm(
-      at ? 'Schedule broadcast' : 'Send broadcast',
+      at ? t('Schedule broadcast') : t('Send broadcast'),
       at
-        ? `Send “${draft.subject}” to ${target} on ${at.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}?`
-        : `Send “${draft.subject}” to ${target} now?`,
-      { label: at ? 'Schedule' : 'Send now' },
+        ? t('Send “{subject}” to {target} on {date}?', { subject: draft.subject, target, date: fmtFull(at.toISOString()) })
+        : t('Send “{subject}” to {target} now?', { subject: draft.subject, target }),
+      { label: at ? t('Schedule') : t('Send now') },
     )
     if (!ok) return
     const bid = await saveDraft()
@@ -197,21 +198,21 @@ function Editor({ id, initial }: { id: string | null; initial?: { from?: string 
 
   return (
     <Stack>
-      <Title order={3}>{id ? 'Edit draft' : 'New broadcast'}</Title>
+      <Title order={3}>{id ? t('Edit draft') : t('New broadcast')}</Title>
       <SimpleGrid cols={{ base: 1, sm: 2 }}>
         <Select
-          label="Segment"
-          placeholder={segments.data?.data.length ? 'Choose a segment…' : 'No segments yet — create one under Contacts'}
+          label={t('Segment')}
+          placeholder={segments.data?.data.length ? t('Choose a segment…') : t('No segments yet — create one under Contacts')}
           data={(segments.data?.data ?? []).map((s) => ({ value: s.id, label: segmentLabel(s) }))}
           value={draft.segmentId || null}
           onChange={set('segmentId')}
         />
-        <TextInput label="Name" description="Only you see this; defaults to the subject" value={draft.name} onChange={(e) => set('name')(e.currentTarget.value)} />
+        <TextInput label={t('Name')} description={t('Only you see this; defaults to the subject')} value={draft.name} onChange={(e) => set('name')(e.currentTarget.value)} />
       </SimpleGrid>
-      <TextInput label="Subject" value={draft.subject} onChange={(e) => set('subject')(e.currentTarget.value)} maxLength={300} />
-      <TextInput label="Preview text" description="The line inboxes show after the subject (optional)" value={draft.previewText} onChange={(e) => set('previewText')(e.currentTarget.value)} maxLength={200} />
+      <TextInput label={t('Subject')} value={draft.subject} onChange={(e) => set('subject')(e.currentTarget.value)} maxLength={300} />
+      <TextInput label={t('Preview text')} description={t('The line inboxes show after the subject (optional)')} value={draft.previewText} onChange={(e) => set('previewText')(e.currentTarget.value)} maxLength={200} />
       <BodyEditor
-        description="{{first_name}}, {{last_name}} and {{email}} are filled in for each subscriber."
+        description={t('{fields} are filled in for each subscriber.', { fields: '{{first_name}}, {{last_name}}, {{email}}' })}
         format={draft.format}
         onFormat={(format) => setDraft((d) => ({ ...d, format }))}
         value={draft.message}
@@ -230,11 +231,11 @@ function Editor({ id, initial }: { id: string | null; initial?: { from?: string 
       />
       <FromSelect mailboxes={mailboxes} value={from} onChange={setFrom} />
       <Text size="xs" c="dimmed">
-        Each subscriber gets their own email with an unsubscribe link at the end. Large lists go out in batches of 100 a minute, within your daily sending quota.
+        {t('Each subscriber gets their own email with an unsubscribe link at the end. Large lists go out in batches of 100 a minute, within your daily sending quota.')}
       </Text>
       <Group gap="xs">
         <Button variant="default" onClick={() => saveDraft()} loading={save.isPending && !send.isPending}>
-          Save draft
+          {t('Save draft')}
         </Button>
         {id && (
           <Button
@@ -242,36 +243,36 @@ function Editor({ id, initial }: { id: string | null; initial?: { from?: string 
             color="red"
             ml="auto"
             onClick={async () => {
-              if (!(await confirm('Delete this draft?', 'This cannot be undone.', { danger: true, label: 'Delete' }))) return
+              if (!(await confirm(t('Delete this draft?'), t('This cannot be undone.'), { danger: true, label: t('Delete') }))) return
               await remove.mutateAsync()
               navigate('/broadcasts')
             }}
           >
-            Delete
+            {t('Delete')}
           </Button>
         )}
       </Group>
 
       <Paper withBorder p="md">
         <Text fw={600} mb="xs">
-          Send a test
+          {t('Send a test')}
         </Text>
         <Group align="flex-end" gap="xs">
-          <TextInput style={{ flex: 1 }} label="Test recipient" placeholder="Defaults to the sender address" value={testTo} onChange={(e) => setTestTo(e.currentTarget.value)} />
+          <TextInput style={{ flex: 1 }} label={t('Test recipient')} placeholder={t('Defaults to the sender address')} value={testTo} onChange={(e) => setTestTo(e.currentTarget.value)} />
           <Button variant="default" onClick={() => test.mutate()} loading={test.isPending} disabled={!draft.subject || !draft.message}>
-            Send test email
+            {t('Send test email')}
           </Button>
         </Group>
       </Paper>
 
       <Paper withBorder p="md">
         <Text fw={600} mb="xs">
-          Send to segment
+          {t('Send to segment')}
         </Text>
         <Group align="flex-end" gap="xs">
-          <TextInput style={{ flex: 1 }} type="datetime-local" label="Schedule" description="Leave empty to send now" value={when} onChange={(e) => setWhen(e.currentTarget.value)} />
+          <TextInput style={{ flex: 1 }} type="datetime-local" label={t('Schedule')} description={t('Leave empty to send now')} value={when} onChange={(e) => setWhen(e.currentTarget.value)} />
           <Button onClick={sendNow} loading={send.isPending} disabled={!draft.segmentId || !draft.subject || !draft.message}>
-            Send broadcast
+            {t('Send broadcast')}
           </Button>
         </Group>
       </Paper>
@@ -283,14 +284,14 @@ function Viewer({ id, b, segment }: { id: string; b: BroadcastDetailData; segmen
   const navigate = useNavigate()
   const cancel = useAction(() => call(api.broadcasts[':id'].cancel.$post({ param: { id }, json: {} })), {
     invalidate: [['broadcasts'], ['broadcast', id]],
-    success: (r) => (r.status === 'draft' ? 'Back to draft' : 'Stopped'),
+    success: (r) => (r.status === 'draft' ? t('Back to draft') : t('Stopped')),
   })
-  const remove = useAction(() => call(api.broadcasts[':id'].$delete({ param: { id } })), { invalidate: [['broadcasts']], success: 'Deleted' })
+  const remove = useAction(() => call(api.broadcasts[':id'].$delete({ param: { id } })), { invalidate: [['broadcasts']], success: t('Deleted') })
   const sending = b.status === 'sending'
   return (
     <Stack>
       <Group gap="sm">
-        <Title order={3}>{b.name || '(untitled)'}</Title>
+        <Title order={3}>{b.name || t('(untitled)')}</Title>
         <Badge variant="light" color={STATUS[b.status].color}>
           {STATUS[b.status].label}
         </Badge>
@@ -302,21 +303,22 @@ function Viewer({ id, b, segment }: { id: string; b: BroadcastDetailData; segmen
             <Progress.Section value={(b.failed / b.total) * 100} color="red" />
           </Progress.Root>
           <Text size="sm" c="dimmed">
-            {b.sent} of {b.total} sent{b.failed ? `, ${b.failed} failed` : ''}
-            {sending && ' — the rest follow in batches; if the daily quota runs out it continues tomorrow'}
+            {t('{sent} of {total} sent', { sent: b.sent, total: b.total })}
+            {b.failed ? `, ${t('{count} failed', { count: b.failed })}` : ''}
+            {sending && ` — ${t('the rest follow in batches; if the daily quota runs out it continues tomorrow')}`}
           </Text>
         </Stack>
       )}
       <MetaList
         items={[
-          ['From', b.from],
-          ['Segment', segment],
-          ['Subject', b.subject ?? ''],
-          ['Preview text', b.preview_text ?? ''],
-          ['Made by', sourceLabel(b.source) || 'Dashboard'],
-          ['Created', fmtFull(b.created_at)],
-          ['Scheduled for', b.scheduled_at ? fmtFull(b.scheduled_at) : ''],
-          [b.status === 'canceled' ? 'Stopped' : 'Finished', b.sent_at ? fmtFull(b.sent_at) : ''],
+          [t('From'), b.from],
+          [t('Segment'), segment],
+          [t('Subject'), b.subject ?? ''],
+          [t('Preview text'), b.preview_text ?? ''],
+          [t('Made by'), sourceLabel(b.source) || t('Dashboard')],
+          [t('Created'), fmtFull(b.created_at)],
+          [t('Scheduled for'), b.scheduled_at ? fmtFull(b.scheduled_at) : ''],
+          [b.status === 'canceled' ? t('Stopped') : t('Finished'), b.sent_at ? fmtFull(b.sent_at) : ''],
         ]}
       />
       {b.total > 0 && <Recipients id={id} counts={b.delivery} live={LIVE.has(b.status)} />}
@@ -327,9 +329,9 @@ function Viewer({ id, b, segment }: { id: string; b: BroadcastDetailData; segmen
             color="red"
             variant="light"
             loading={cancel.isPending}
-            onClick={async () => (await confirm('Take this back?', 'It becomes a draft again that you can edit and send later.', { danger: true, label: 'Back to draft' })) && cancel.mutate()}
+            onClick={async () => (await confirm(t('Take this back?'), t('It becomes a draft again that you can edit and send later.'), { danger: true, label: t('Back to draft') })) && cancel.mutate()}
           >
-            Cancel send
+            {t('Cancel send')}
           </Button>
         )}
         {sending && (
@@ -338,10 +340,10 @@ function Viewer({ id, b, segment }: { id: string; b: BroadcastDetailData; segmen
             variant="light"
             loading={cancel.isPending}
             onClick={async () =>
-              (await confirm('Stop sending?', `${b.total - b.sent - b.failed} subscribers have not received it yet and will not. This cannot be resumed.`, { danger: true, label: 'Stop' })) && cancel.mutate()
+              (await confirm(t('Stop sending?'), t('{count} subscribers have not received it yet and will not. This cannot be resumed.', { count: b.total - b.sent - b.failed }), { danger: true, label: t('Stop') })) && cancel.mutate()
             }
           >
-            Stop sending
+            {t('Stop sending')}
           </Button>
         )}
         {(b.status === 'sent' || b.status === 'canceled') && (
@@ -350,12 +352,12 @@ function Viewer({ id, b, segment }: { id: string; b: BroadcastDetailData; segmen
             color="red"
             ml="auto"
             onClick={async () => {
-              if (!(await confirm('Delete this broadcast?', 'Only the record here is removed.', { danger: true, label: 'Delete' }))) return
+              if (!(await confirm(t('Delete this broadcast?'), t('Only the record here is removed.'), { danger: true, label: t('Delete') }))) return
               await remove.mutateAsync()
               navigate('/broadcasts')
             }}
           >
-            Delete
+            {t('Delete')}
           </Button>
         )}
       </Group>
@@ -394,7 +396,7 @@ function Recipients({ id, counts, live }: { id: string; counts: Record<State, nu
       </Group>
       {counts.sent > 0 && counts.delivered + counts.delivery_delayed + counts.bounced + counts.complained + counts.suppressed === 0 && (
         <Text size="xs" c="dimmed">
-          No delivery reports yet; they usually follow within minutes. If none ever come, subscribe the domain’s sending events to the mailroom-events queue (docs/domains.md, step 3).
+          {t('No delivery reports yet; they usually follow within minutes. If none ever come, subscribe the domain’s sending events to the mailroom-events queue (docs/domains.md, step 3).')}
         </Text>
       )}
       <Paper withBorder style={{ overflow: 'auto', maxHeight: 360 }}>
@@ -419,7 +421,7 @@ function Recipients({ id, counts, live }: { id: string; counts: Record<State, nu
       </Paper>
       {list.hasNextPage && (
         <Button variant="subtle" size="compact-sm" w="fit-content" loading={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>
-          Show more
+          {t('Show more')}
         </Button>
       )}
     </Stack>

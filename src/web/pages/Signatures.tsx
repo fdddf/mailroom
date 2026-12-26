@@ -9,6 +9,7 @@ import { BodyEditor, type BodyFormat } from '../components/editor'
 import { useSignatures } from '../components/files'
 import { useTab, useTabTitle } from '../components/tabs'
 import { ListPanel, ListRow, MasterDetail, PageHeader, confirm } from '../components/ui'
+import { t } from '../i18n'
 
 // Signatures, written into the message in Compose and replies. A mailbox
 // can start with one (see Mailboxes).
@@ -19,7 +20,7 @@ export function SignaturesPage() {
 
   const listView = (
     <Stack gap="sm">
-      <ListPanel empty="No signatures yet" loading={list.isPending}>
+      <ListPanel empty={t('No signatures yet')} loading={list.isPending}>
         {(list.data?.items ?? []).map((s) => (
           <ListRow
             key={s.id}
@@ -30,9 +31,9 @@ export function SignaturesPage() {
             meta={
               <Group gap={6} component="span">
                 <Badge size="xs" variant="light" color={s.format === 'html' ? 'brand' : 'gray'}>
-                  {s.format === 'html' ? 'HTML' : 'Text'}
+                  {s.format === 'html' ? 'HTML' : t('Text')}
                 </Badge>
-                {s.domainId ? domainName(s.domainId) : 'all domains'}
+                {s.domainId ? domainName(s.domainId) : t('all domains')}
               </Group>
             }
           />
@@ -40,16 +41,16 @@ export function SignaturesPage() {
       </ListPanel>
       {list.error && <Text c="red" size="sm">{errorText(list.error)}</Text>}
       <Text size="xs" c="dimmed">
-        Pick one each time you write, or give a mailbox one to start with under Mailboxes.
+        {t('Pick one each time you write, or give a mailbox one to start with under Mailboxes.')}
       </Text>
     </Stack>
   )
 
   return (
     <>
-      <PageHeader title="Signatures">
+      <PageHeader title={t('Signatures')}>
         <Button component={Link} to="/signatures/new" leftSection={<IconPlus size={16} />}>
-          New signature
+          {t('New signature')}
         </Button>
       </PageHeader>
       <MasterDetail list={listView} backTo="/signatures" detail={id === 'new' ? <Editor key="new" id={null} /> : id ? <Loaded key={id} id={id} /> : null} />
@@ -80,9 +81,9 @@ function Editor({ id, initial }: { id: string | null; initial?: { name: string; 
       id
         ? call(api.signatures[':id'].$patch({ param: { id }, json: { ...fields, ...(shared !== wasShared && { shared }) } }))
         : call(api.signatures.$post({ json: form })),
-    { invalidate: [['signatures'], ['signature', id]], success: 'Signature saved' },
+    { invalidate: [['signatures'], ['signature', id]], success: t('Signature saved') },
   )
-  const remove = useAction(() => call(api.signatures[':id'].$delete({ param: { id: id! } })), { invalidate: [['signatures'], ['mailboxes']], success: 'Signature deleted' })
+  const remove = useAction(() => call(api.signatures[':id'].$delete({ param: { id: id! } })), { invalidate: [['signatures'], ['mailboxes']], success: t('Signature deleted') })
 
   const submit = async () => {
     const result = await save.mutateAsync().catch(() => null)
@@ -91,22 +92,22 @@ function Editor({ id, initial }: { id: string | null; initial?: { name: string; 
 
   return (
     <Stack>
-      <Title order={3}>{id ? 'Edit signature' : 'New signature'}</Title>
-      <TextInput label="Name" description="Only you see this" value={form.name} onChange={(e) => set('name', e.currentTarget.value)} maxLength={100} required />
+      <Title order={3}>{id ? t('Edit signature') : t('New signature')}</Title>
+      <TextInput label={t('Name')} description={t('Only you see this')} value={form.name} onChange={(e) => set('name', e.currentTarget.value)} maxLength={100} required />
       <Switch
-        label="Shared by all domains"
+        label={t('Shared by all domains')}
         description={
           form.shared
-            ? 'Offered when writing for any domain'
-            : `Only offered for ${initial?.domainId && wasShared === form.shared ? domainName(initial.domainId) : (domain?.name ?? 'the picked domain')}`
+            ? t('Offered when writing for any domain')
+            : t('Only offered for {domain}', { domain: initial?.domainId && wasShared === form.shared ? domainName(initial.domainId) : (domain?.name ?? t('the picked domain')) })
         }
         checked={form.shared}
         disabled={!domain && !(initial && !wasShared)}
         onChange={(e) => set('shared', e.currentTarget.checked)}
       />
       <BodyEditor
-        label="Signature"
-        description="Written into the end of the message when picked, where it can still be edited. An HTML signature makes the email HTML; a logo from the image library is embedded in the email, so it shows even where remote images are blocked."
+        label={t('Signature')}
+        description={t('Written into the end of the message when picked, where it can still be edited. An HTML signature makes the email HTML; a logo from the image library is embedded in the email, so it shows even where remote images are blocked.')}
         format={form.format}
         onFormat={(f) => set('format', f)}
         value={form.body}
@@ -116,7 +117,7 @@ function Editor({ id, initial }: { id: string | null; initial?: { name: string; 
       />
       <Group gap="xs">
         <Button onClick={submit} loading={save.isPending} disabled={!form.name.trim()}>
-          Save signature
+          {t('Save signature')}
         </Button>
         {id && (
           <Button
@@ -124,13 +125,13 @@ function Editor({ id, initial }: { id: string | null; initial?: { name: string; 
             color="red"
             ml="auto"
             onClick={async () => {
-              if (!(await confirm('Delete this signature?', 'Mailboxes that start with it will start with none. Emails already sent keep it.', { danger: true, label: 'Delete' }))) return
+              if (!(await confirm(t('Delete this signature?'), t('Mailboxes that start with it will start with none. Emails already sent keep it.'), { danger: true, label: t('Delete') }))) return
               await remove.mutateAsync()
               if (tab?.solo) tab.close()
               else navigate('/signatures')
             }}
           >
-            Delete
+            {t('Delete')}
           </Button>
         )}
       </Group>

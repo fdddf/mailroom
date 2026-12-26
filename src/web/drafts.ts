@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ApiError, api, call, errorText } from './api'
 import { useTab } from './components/tabs'
 import { queryClient } from './hooks'
+import { t } from './i18n'
 import { createSaver } from './saver'
 
 export type DraftInput = Omit<NonNullable<Parameters<(typeof api.drafts)[':id']['$put']>[0]>['json'], 'version' | 'editor'>
@@ -181,10 +182,10 @@ export function useDraftSaving(
       // Left unsettled, or found out only now: neither version is lost.
       const keepBoth = async () => {
         await saveCopy(last)
-        notifications.show({ color: 'yellow', message: 'That draft was changed, sent or deleted elsewhere, so what you wrote was saved as a separate draft.' })
+        notifications.show({ color: 'yellow', message: t('That draft was changed, sent or deleted elsewhere, so what you wrote was saved as a separate draft.') })
       }
       const done = (unsettled ? keepBoth() : saver.save(last).catch((err: unknown) => (conflictOf(err) ? keepBoth() : Promise.reject(err)))).catch((err: unknown) => {
-        notifications.show({ color: 'red', title: 'The draft could not be saved', message: errorText(err) })
+        notifications.show({ color: 'red', title: t('The draft could not be saved'), message: errorText(err) })
       })
       closing = Promise.all([closing, done])
     }

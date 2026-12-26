@@ -39,6 +39,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { errorText, uploadImage } from '../api'
 import { MediaPicker } from './media'
 import classes from '../dashboard.module.css'
+import { t } from '../i18n'
 
 const isDocument = (html: string) => /<(html|body)[\s>]/i.test(html)
 
@@ -49,11 +50,11 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><style>body{marg
 const TEXT_COLORS = ['#141413', '#68685f', '#2563eb', '#7c3aed', '#f08c00', '#2f9e44', '#e03131', '#ffffff']
 const HIGHLIGHTS = ['transparent', '#fff3bf', '#ffe3e3', '#d3f9d8', '#dbe8fe', '#f3e8ff']
 const SIZES = [
-  ['Small', '13px'],
-  ['Normal', '15px'],
-  ['Large', '18px'],
-  ['Larger', '24px'],
-  ['Huge', '32px'],
+  [t('Small'), '13px'],
+  [t('Normal'), '15px'],
+  [t('Large'), '18px'],
+  [t('Larger'), '24px'],
+  [t('Huge'), '32px'],
 ] as const
 const BUTTON_STYLE = 'display:inline-block;padding:12px 24px;background:#2563eb;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600'
 
@@ -163,7 +164,7 @@ export function VisualEditor({ value, onChange }: { value: string; onChange: (ht
         } else run('insertImage', url)
       }
     } catch (err) {
-      notifications.show({ color: 'red', title: 'Upload failed', message: errorText(err) })
+      notifications.show({ color: 'red', title: t('Upload failed'), message: errorText(err) })
     } finally {
       setUploading(false)
     }
@@ -245,7 +246,7 @@ export function VisualEditor({ value, onChange }: { value: string; onChange: (ht
   }
   const link = () => {
     const current = state.link ?? image.current?.closest('a') ?? null
-    const answer = window.prompt(current ? 'Link address' : 'Link address (select the text or image first)', current?.getAttribute('href') || 'https://')?.trim()
+    const answer = window.prompt(current ? t('Link address') : t('Link address (select the text or image first)'), current?.getAttribute('href') || 'https://')?.trim()
     if (!answer || answer === 'https://') return
     if (current) {
       current.setAttribute('href', answer)
@@ -257,13 +258,13 @@ export function VisualEditor({ value, onChange }: { value: string; onChange: (ht
     picker.current?.click()
   }
   const insertImage = () => {
-    const src = window.prompt('Image address (it must be public: recipients load it from there)', 'https://')?.trim()
+    const src = window.prompt(t('Image address (it must be public: recipients load it from there)'), 'https://')?.trim()
     if (src && src !== 'https://') run('insertImage', src)
   }
   const insertButton = () => {
-    const href = window.prompt('Where should the button go?', 'https://')?.trim()
+    const href = window.prompt(t('Where should the button go?'), 'https://')?.trim()
     if (!href || href === 'https://') return
-    const label = frame.current?.contentDocument?.getSelection()?.toString().trim() || 'Learn more'
+    const label = frame.current?.contentDocument?.getSelection()?.toString().trim() || t('Learn more')
     const a = document.createElement('a')
     a.href = href
     a.setAttribute('style', BUTTON_STYLE)
@@ -308,7 +309,7 @@ export function VisualEditor({ value, onChange }: { value: string; onChange: (ht
               color={color}
               size={22}
               component="button"
-              aria-label={color === 'transparent' ? 'None' : color}
+              aria-label={color === 'transparent' ? t('None') : color}
               style={{ cursor: 'pointer' }}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => run(command, color)}
@@ -323,17 +324,17 @@ export function VisualEditor({ value, onChange }: { value: string; onChange: (ht
   return (
     <Paper withBorder style={{ overflow: 'hidden' }}>
       <Group gap={2} p={4} className={classes.toolbar}>
-        {tool('Undo', <IconArrowBackUp size={16} />, () => run('undo'))}
-        {tool('Redo', <IconArrowForwardUp size={16} />, () => run('redo'))}
+        {tool(t('Undo'), <IconArrowBackUp size={16} />, () => run('undo'))}
+        {tool(t('Redo'), <IconArrowForwardUp size={16} />, () => run('redo'))}
         {gap}
-        {tool('Bold', <IconBold size={16} />, () => run('bold'), state.bold)}
-        {tool('Italic', <IconItalic size={16} />, () => run('italic'), state.italic)}
-        {tool('Underline', <IconUnderline size={16} />, () => run('underline'), state.underline)}
-        {tool('Strikethrough', <IconStrikethrough size={16} />, () => run('strikeThrough'), state.strike)}
+        {tool(t('Bold'), <IconBold size={16} />, () => run('bold'), state.bold)}
+        {tool(t('Italic'), <IconItalic size={16} />, () => run('italic'), state.italic)}
+        {tool(t('Underline'), <IconUnderline size={16} />, () => run('underline'), state.underline)}
+        {tool(t('Strikethrough'), <IconStrikethrough size={16} />, () => run('strikeThrough'), state.strike)}
         <Menu position="bottom-start" withinPortal>
           <Menu.Target>
-            <Tooltip label="Text size" openDelay={400}>
-              <ActionIcon variant="subtle" color="gray" aria-label="Text size" onMouseDown={(e) => e.preventDefault()}>
+            <Tooltip label={t('Text size')} openDelay={400}>
+              <ActionIcon variant="subtle" color="gray" aria-label={t('Text size')} onMouseDown={(e) => e.preventDefault()}>
                 <IconTextSize size={16} />
               </ActionIcon>
             </Tooltip>
@@ -346,52 +347,52 @@ export function VisualEditor({ value, onChange }: { value: string; onChange: (ht
             ))}
           </Menu.Dropdown>
         </Menu>
-        {swatches('Text colour', <IconPalette size={16} />, TEXT_COLORS, 'foreColor')}
-        {swatches('Highlight', <IconHighlight size={16} />, HIGHLIGHTS, 'hiliteColor')}
+        {swatches(t('Text colour'), <IconPalette size={16} />, TEXT_COLORS, 'foreColor')}
+        {swatches(t('Highlight'), <IconHighlight size={16} />, HIGHLIGHTS, 'hiliteColor')}
         {gap}
-        {tool('Heading', <IconH1 size={16} />, () => run('formatBlock', 'h1'), state.block === 'h1')}
-        {tool('Subheading', <IconH2 size={16} />, () => run('formatBlock', 'h2'), state.block === 'h2')}
-        {tool('Paragraph', <IconPilcrow size={16} />, () => run('formatBlock', 'p'), state.block === 'p')}
-        {tool('Quote', <IconBlockquote size={16} />, () => run('formatBlock', 'blockquote'), state.block === 'blockquote')}
+        {tool(t('Heading'), <IconH1 size={16} />, () => run('formatBlock', 'h1'), state.block === 'h1')}
+        {tool(t('Subheading'), <IconH2 size={16} />, () => run('formatBlock', 'h2'), state.block === 'h2')}
+        {tool(t('Paragraph'), <IconPilcrow size={16} />, () => run('formatBlock', 'p'), state.block === 'p')}
+        {tool(t('Quote'), <IconBlockquote size={16} />, () => run('formatBlock', 'blockquote'), state.block === 'blockquote')}
         {gap}
-        {tool('Bulleted list', <IconList size={16} />, () => run('insertUnorderedList'), state.ul)}
-        {tool('Numbered list', <IconListNumbers size={16} />, () => run('insertOrderedList'), state.ol)}
-        {tool('Align left', <IconAlignLeft size={16} />, () => run('justifyLeft'), state.align === 'left')}
-        {tool('Centre', <IconAlignCenter size={16} />, () => run('justifyCenter'), state.align === 'center')}
-        {tool('Align right', <IconAlignRight size={16} />, () => run('justifyRight'), state.align === 'right')}
+        {tool(t('Bulleted list'), <IconList size={16} />, () => run('insertUnorderedList'), state.ul)}
+        {tool(t('Numbered list'), <IconListNumbers size={16} />, () => run('insertOrderedList'), state.ol)}
+        {tool(t('Align left'), <IconAlignLeft size={16} />, () => run('justifyLeft'), state.align === 'left')}
+        {tool(t('Centre'), <IconAlignCenter size={16} />, () => run('justifyCenter'), state.align === 'center')}
+        {tool(t('Align right'), <IconAlignRight size={16} />, () => run('justifyRight'), state.align === 'right')}
         {gap}
-        {tool(state.link ? 'Edit link' : 'Link', <IconLink size={16} />, link, Boolean(state.link))}
-        {tool('Remove link', <IconLinkOff size={16} />, () => run('unlink'))}
+        {tool(state.link ? t('Edit link') : t('Link'), <IconLink size={16} />, link, Boolean(state.link))}
+        {tool(t('Remove link'), <IconLinkOff size={16} />, () => run('unlink'))}
         <Menu position="bottom-start" withinPortal>
           <Menu.Target>
-            <Tooltip label="Image" openDelay={400}>
-              <ActionIcon variant="subtle" color="gray" aria-label="Image" onMouseDown={(e) => e.preventDefault()}>
+            <Tooltip label={t('Image')} openDelay={400}>
+              <ActionIcon variant="subtle" color="gray" aria-label={t('Image')} onMouseDown={(e) => e.preventDefault()}>
                 {uploading ? <Loader size={14} /> : <IconPhoto size={16} />}
               </ActionIcon>
             </Tooltip>
           </Menu.Target>
           <Menu.Dropdown>
             <Menu.Item leftSection={<IconUpload size={14} />} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(false)}>
-              Upload an image…
+              {t('Upload an image…')}
             </Menu.Item>
             <Menu.Item leftSection={<IconLibraryPhoto size={14} />} onMouseDown={(e) => e.preventDefault()} onClick={() => setLibrary('insert')}>
-              From the library…
+              {t('From the library…')}
             </Menu.Item>
             <Menu.Item leftSection={<IconWorldWww size={14} />} onMouseDown={(e) => e.preventDefault()} onClick={insertImage}>
-              From an address…
+              {t('From an address…')}
             </Menu.Item>
-            <Menu.Label>You can also paste or drop an image into the email.</Menu.Label>
+            <Menu.Label>{t('You can also paste or drop an image into the email.')}</Menu.Label>
           </Menu.Dropdown>
         </Menu>
-        {tool('Button', <IconRectangle size={16} />, insertButton)}
-        {tool('Divider line', <IconSeparatorHorizontal size={16} />, () => run('insertHorizontalRule'))}
+        {tool(t('Button'), <IconRectangle size={16} />, insertButton)}
+        {tool(t('Divider line'), <IconSeparatorHorizontal size={16} />, () => run('insertHorizontalRule'))}
         {gap}
-        {tool('Clear formatting', <IconClearFormatting size={16} />, () => run('removeFormat'))}
+        {tool(t('Clear formatting'), <IconClearFormatting size={16} />, () => run('removeFormat'))}
       </Group>
       {imageBox && (
         <Group gap="xs" px="xs" py={4} className={classes.toolbar} onMouseDown={(e) => e.preventDefault()}>
           <Text size="xs" c="dimmed">
-            Image
+            {t('Image')}
           </Text>
           {(['25%', '50%', '100%'] as const).map((width) => (
             <Button
@@ -423,39 +424,39 @@ export function VisualEditor({ value, onChange }: { value: string; onChange: (ht
               })
             }
           >
-            Original size
+            {t('Original size')}
           </Button>
           <Button
             size="compact-xs"
             variant="default"
             onClick={() => {
-              const src = window.prompt('Image address', image.current?.getAttribute('src') || '')?.trim()
+              const src = window.prompt(t('Image address'), image.current?.getAttribute('src') || '')?.trim()
               if (src) editImage((img) => img.setAttribute('src', src))
             }}
           >
-            Change address
+            {t('Change address')}
           </Button>
           <Button size="compact-xs" variant="default" loading={uploading} onClick={() => pick(true)}>
-            Upload replacement
+            {t('Upload replacement')}
           </Button>
           <Button size="compact-xs" variant="default" onClick={() => setLibrary('replace')}>
-            From library
+            {t('From library')}
           </Button>
           <Button
             size="compact-xs"
             variant="default"
             onClick={() => {
-              const alt = window.prompt('Description, shown when the image does not load', image.current?.getAttribute('alt') || '')
+              const alt = window.prompt(t('Description, shown when the image does not load'), image.current?.getAttribute('alt') || '')
               if (alt !== null) editImage((img) => img.setAttribute('alt', alt))
             }}
           >
-            Description
+            {t('Description')}
           </Button>
           <Button size="compact-xs" variant="default" onClick={link}>
-            Link
+            {t('Link')}
           </Button>
           <Button size="compact-xs" variant="subtle" color="red" onClick={() => editImage((img) => img.remove())}>
-            Remove
+            {t('Remove')}
           </Button>
         </Group>
       )}
@@ -485,7 +486,7 @@ export function VisualEditor({ value, onChange }: { value: string; onChange: (ht
         <iframe
           key={loaded.n}
           ref={frame}
-          title="Email, editable"
+          title={t('Email, editable')}
           className={classes.visual}
           sandbox="allow-same-origin"
           referrerPolicy="no-referrer"

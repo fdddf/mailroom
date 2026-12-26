@@ -28,6 +28,7 @@ import { ApiError, api, call, errorText, uploadFile, type LibraryFile } from '..
 import { fmt, useAction, useDomainName, useScope } from '../hooks'
 import { confirm } from './ui'
 import classes from '../dashboard.module.css'
+import { t, tp } from '../i18n'
 
 export const formatBytes = (bytes: number) => {
   if (bytes < 1024) return `${bytes} B`
@@ -63,7 +64,7 @@ export function useUploads() {
       try {
         done.push(await uploadFile(file, (sent) => setUploads((u) => u.map((x) => (x.key === item.key ? { ...x, sent } : x))), item.controller.signal))
       } catch (err) {
-        if (!(err instanceof ApiError && err.code === 'upload_canceled')) notifications.show({ color: 'red', title: `Upload failed: ${file.name}`, message: errorText(err) })
+        if (!(err instanceof ApiError && err.code === 'upload_canceled')) notifications.show({ color: 'red', title: t('Upload failed: {name}', { name: file.name }), message: errorText(err) })
       } finally {
         setUploads((u) => u.filter((x) => x.key !== item.key))
       }
@@ -91,14 +92,14 @@ export function UploadProgress({ uploads }: { uploads: Upload[] }) {
             </Group>
             <Progress value={(u.sent / u.size) * 100} size="sm" mt={4} animated />
           </Box>
-          <CloseButton size="sm" aria-label={`Cancel ${u.name}`} onClick={() => u.controller.abort()} />
+          <CloseButton size="sm" aria-label={t('Cancel {name}', { name: u.name })} onClick={() => u.controller.abort()} />
         </Group>
       ))}
     </Stack>
   )
 }
 
-export function UploadFilesButton({ upload, children = 'Upload files', variant = 'filled', size }: { upload: (files: File[]) => unknown; children?: ReactNode; variant?: 'filled' | 'default' | 'subtle'; size?: 'xs' | 'sm' }) {
+export function UploadFilesButton({ upload, children = t('Upload files'), variant = 'filled', size }: { upload: (files: File[]) => unknown; children?: ReactNode; variant?: 'filled' | 'default' | 'subtle'; size?: 'xs' | 'sm' }) {
   const input = useRef<HTMLInputElement>(null)
   return (
     <>
@@ -155,21 +156,21 @@ export function FileTable() {
   const [q, setQ] = useState('')
   const invalidate = { invalidate: [['files']] }
   const rename = useAction(({ id, name }: { id: number; name: string }) => call(api.files[':id'].$patch({ param: { id: String(id) }, json: { name } })), invalidate)
-  const remove = useAction((id: number) => call(api.files[':id'].$delete({ param: { id: String(id) } })), { ...invalidate, success: 'File deleted' })
+  const remove = useAction((id: number) => call(api.files[':id'].$delete({ param: { id: String(id) } })), { ...invalidate, success: t('File deleted') })
   const items = (list.data?.items ?? []).filter((f) => matches(f, q))
 
   return (
     <Stack gap="sm">
-      <TextInput leftSection={<IconSearch size={16} />} placeholder="Search by name" value={q} onChange={(e) => setQ(e.currentTarget.value)} maw={320} />
+      <TextInput leftSection={<IconSearch size={16} />} placeholder={t('Search by name')} value={q} onChange={(e) => setQ(e.currentTarget.value)} maw={320} />
       <Paper withBorder style={{ overflowX: 'auto' }}>
         <Table verticalSpacing="sm" horizontalSpacing="md">
           <Table.Thead>
             <Table.Tr>
-              <Table.Th>Name</Table.Th>
-              <Table.Th ta="right">Size</Table.Th>
-              {!domainId && <Table.Th>Domain</Table.Th>}
-              <Table.Th>Uploaded</Table.Th>
-              <Table.Th ta="right">Downloads</Table.Th>
+              <Table.Th>{t('Name')}</Table.Th>
+              <Table.Th ta="right">{t('Size')}</Table.Th>
+              {!domainId && <Table.Th>{t('Domain')}</Table.Th>}
+              <Table.Th>{t('Uploaded')}</Table.Th>
+              <Table.Th ta="right">{t('Downloads')}</Table.Th>
               <Table.Th />
             </Table.Tr>
           </Table.Thead>
@@ -190,13 +191,13 @@ export function FileTable() {
                 {!domainId && (
                   <Table.Td>
                     <Text size="sm" c={f.domainId ? undefined : 'dimmed'}>
-                      {f.domainId ? domainName(f.domainId) : 'All domains'}
+                      {f.domainId ? domainName(f.domainId) : t('All domains')}
                     </Text>
                   </Table.Td>
                 )}
                 <Table.Td style={{ whiteSpace: 'nowrap' }}>{fmt(f.createdAt)}</Table.Td>
                 <Table.Td ta="right">
-                  <Tooltip label={f.lastDownloadAt ? `Last ${fmt(f.lastDownloadAt)}` : 'Not downloaded yet'}>
+                  <Tooltip label={f.lastDownloadAt ? t('Last {date}', { date: fmt(f.lastDownloadAt) }) : t('Not downloaded yet')}>
                     <span>{f.downloads}</span>
                   </Tooltip>
                 </Table.Td>
@@ -204,39 +205,39 @@ export function FileTable() {
                   <Group gap={4} justify="flex-end" wrap="nowrap">
                     <CopyButton value={f.url}>
                       {({ copied, copy }) => (
-                        <Tooltip label={copied ? 'Copied' : 'Copy download link'}>
-                          <ActionIcon variant="subtle" color={copied ? 'teal' : undefined} onClick={copy} aria-label="Copy download link">
+                        <Tooltip label={copied ? t('Copied') : t('Copy download link')}>
+                          <ActionIcon variant="subtle" color={copied ? 'teal' : undefined} onClick={copy} aria-label={t('Copy download link')}>
                             {copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
                           </ActionIcon>
                         </Tooltip>
                       )}
                     </CopyButton>
-                    <Tooltip label="Download">
-                      <ActionIcon variant="subtle" component="a" href={f.url} aria-label="Download">
+                    <Tooltip label={t('Download')}>
+                      <ActionIcon variant="subtle" component="a" href={f.url} aria-label={t('Download')}>
                         <IconDownload size={16} />
                       </ActionIcon>
                     </Tooltip>
-                    <Tooltip label="Rename">
+                    <Tooltip label={t('Rename')}>
                       <ActionIcon
                         variant="subtle"
-                        aria-label="Rename"
+                        aria-label={t('Rename')}
                         onClick={() => {
-                          const name = window.prompt('File name, as recipients see it', f.name)
+                          const name = window.prompt(t('File name, as recipients see it'), f.name)
                           if (name?.trim() && name.trim() !== f.name) rename.mutate({ id: f.id, name: name.trim() })
                         }}
                       >
                         <IconPencil size={16} />
                       </ActionIcon>
                     </Tooltip>
-                    <Tooltip label="Delete">
+                    <Tooltip label={t('Delete')}>
                       <ActionIcon
                         variant="subtle"
                         color="red"
-                        aria-label="Delete"
+                        aria-label={t('Delete')}
                         onClick={async () =>
-                          (await confirm(`Delete ${f.name}?`, 'Download links to it in emails already sent stop working. Copies attached to sent emails are not affected.', {
+                          (await confirm(t('Delete {name}?', { name: f.name }), t('Download links to it in emails already sent stop working. Copies attached to sent emails are not affected.'), {
                             danger: true,
-                            label: 'Delete',
+                            label: t('Delete'),
                           })) && remove.mutate(f.id)
                         }
                       >
@@ -251,7 +252,7 @@ export function FileTable() {
         </Table>
         {list.data && items.length === 0 && (
           <Text c="dimmed" size="sm" ta="center" p="xl">
-            {q ? 'No file by that name.' : 'No files yet. Upload some, or drop them here.'}
+            {q ? t('No file by that name.') : t('No files yet. Upload some, or drop them here.')}
           </Text>
         )}
         {list.error && (
@@ -280,13 +281,13 @@ function FilePicker({ opened, onClose, onPick, exclude }: { opened: boolean; onC
     close()
   }
   return (
-    <Modal opened={opened} onClose={close} title="Add files" size="lg">
+    <Modal opened={opened} onClose={close} title={t('Add files')} size="lg">
       <Stack gap="sm">
         <Group justify="space-between" gap="xs">
-          <TextInput leftSection={<IconSearch size={16} />} placeholder="Search the library" value={q} onChange={(e) => setQ(e.currentTarget.value)} style={{ flex: 1 }} />
+          <TextInput leftSection={<IconSearch size={16} />} placeholder={t('Search the library')} value={q} onChange={(e) => setQ(e.currentTarget.value)} style={{ flex: 1 }} />
           {/* New uploads go straight into the email. */}
           <UploadFilesButton variant="default" upload={async (files) => add(await upload(files))}>
-            Upload new
+            {t('Upload new')}
           </UploadFilesButton>
         </Group>
         <UploadProgress uploads={uploads} />
@@ -316,14 +317,14 @@ function FilePicker({ opened, onClose, onPick, exclude }: { opened: boolean; onC
             ))}
             {list.data && !items.length && (
               <Text c="dimmed" size="sm" ta="center" p="lg">
-                {q ? 'No file by that name.' : 'Nothing else in the library. Upload a file.'}
+                {q ? t('No file by that name.') : t('Nothing else in the library. Upload a file.')}
               </Text>
             )}
           </Stack>
         </ScrollArea.Autosize>
         <Group justify="flex-end">
           <Button disabled={!checked.length} onClick={() => add((list.data?.items ?? []).filter((f) => checked.includes(f.id)))}>
-            Add {checked.length || ''} {checked.length === 1 ? 'file' : 'files'}
+            {checked.length ? tp(checked.length, 'Add {count} file', 'Add {count} files') : t('Add files')}
           </Button>
         </Group>
       </Stack>
@@ -366,12 +367,14 @@ export function Attachments({ value, onChange, compact = false }: { value: Picke
       <Stack gap={6}>
         <Group gap="xs">
           <Button variant="default" size={compact ? 'xs' : 'sm'} leftSection={<IconPaperclip size={16} />} onClick={() => setPicking(true)}>
-            Add files
+            {t('Add files')}
           </Button>
           <Text size="xs" c="dimmed">
             {value.length
-              ? `${formatBytes(attached)} of ${formatBytes(limit)} attached${value.some((p) => p.link) ? '; the rest go as download links' : ''}`
-              : `Or drop files here. Up to ${formatBytes(limit)} in total can be attached; bigger files go as download links.`}
+              ? value.some((p) => p.link)
+                ? t('{size} of {limit} attached; the rest go as download links', { size: formatBytes(attached), limit: formatBytes(limit) })
+                : t('{size} of {limit} attached', { size: formatBytes(attached), limit: formatBytes(limit) })
+              : t('Or drop files here. Up to {limit} in total can be attached; bigger files go as download links.', { limit: formatBytes(limit) })}
           </Text>
         </Group>
         <UploadProgress uploads={uploads} />
@@ -385,7 +388,7 @@ export function Attachments({ value, onChange, compact = false }: { value: Picke
               </Text>
             </Text>
             <Tooltip
-              label={p.link ? 'Anyone with the link can download it' : 'Sent inside the email'}
+              label={p.link ? t('Anyone with the link can download it') : t('Sent inside the email')}
               disabled={!p.link && p.file.size <= limit}
             >
               <SegmentedControl
@@ -393,22 +396,22 @@ export function Attachments({ value, onChange, compact = false }: { value: Picke
                 value={p.link ? 'link' : 'attach'}
                 onChange={(v) => onChange(value.map((x) => (x.file.id === p.file.id ? { ...x, link: v === 'link' } : x)))}
                 data={[
-                  { value: 'attach', label: 'Attach', disabled: p.file.size > limit },
-                  { value: 'link', label: 'Link' },
+                  { value: 'attach', label: t('Attach'), disabled: p.file.size > limit },
+                  { value: 'link', label: t('Link') },
                 ]}
               />
             </Tooltip>
-            <CloseButton size="sm" aria-label={`Remove ${p.file.name}`} onClick={() => onChange(value.filter((x) => x.file.id !== p.file.id))} />
+            <CloseButton size="sm" aria-label={t('Remove {name}', { name: p.file.name })} onClick={() => onChange(value.filter((x) => x.file.id !== p.file.id))} />
           </Group>
         ))}
         {attached > limit && (
           <Text size="xs" c="red">
-            {formatBytes(attached)} is too much to attach to one email (at most {formatBytes(limit)}). Send some files as links instead.
+            {t('{size} is too much to attach to one email (at most {limit}). Send some files as links instead.', { size: formatBytes(attached), limit: formatBytes(limit) })}
           </Text>
         )}
         {value.some((p) => p.link) && (
           <Text size="xs" c="dimmed">
-            Linked files are listed with their download addresses under the message. Deleting one under Files stops its link from working.
+            {t('Linked files are listed with their download addresses under the message. Deleting one under Files stops its link from working.')}
           </Text>
         )}
       </Stack>
@@ -425,8 +428,8 @@ export function SignatureSelect({ value, onChange }: { value: number | null; onC
     <Select
       size="xs"
       w={200}
-      aria-label="Signature"
-      data={[{ value: '', label: 'No signature' }, ...items.map((s) => ({ value: String(s.id), label: s.name }))]}
+      aria-label={t('Signature')}
+      data={[{ value: '', label: t('No signature') }, ...items.map((s) => ({ value: String(s.id), label: s.name }))]}
       value={value ? String(value) : ''}
       onChange={(v) => onChange(v ? Number(v) : null)}
       allowDeselect={false}

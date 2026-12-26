@@ -8,6 +8,7 @@ import { contact, domain, file } from '../db/schema'
 import type { AppEnv } from '../env'
 import { SAMPLE_TOKEN } from '../lib/broadcast'
 import { countDownload, fileKey, parseRange } from '../lib/files'
+import { localeOf, translator, type Locale } from '../lib/i18n'
 import { leavePage, linkSigned, webUrl } from '../lib/links'
 import { IMAGE_TYPES, MEDIA_PREFIX } from './admin/media'
 
@@ -17,8 +18,8 @@ const TOKEN = /^[0-9a-f]{20,64}$/
 
 // The public pages (unsubscribing, confirming a subscription): small,
 // self-contained, no scripts.
-export const page = (title: string, brand: string, body: string) => `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+export const page = (locale: Locale, title: string, brand: string, body: string) => `<!doctype html>
+<html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <title>${escapeHtml(title)}${brand ? ` · ${escapeHtml(brand)}` : ''}</title>
 <style>body{font:16px/1.6 system-ui,-apple-system,sans-serif;color:#141413;background:#faf9f5;margin:0;padding:15vh 24px;text-align:center}
 main{max-width:420px;margin:auto}h1{font-size:22px;margin:0 0 8px}p{color:#68685f;margin:0 0 24px}
@@ -27,8 +28,10 @@ button{font:inherit;font-weight:600;color:#fff;background:#2563eb;border:0;borde
 </head><body><main><h1>${escapeHtml(title)}</h1>${body}</main></body></html>`
 
 // The link in previews and test emails.
-const samplePage = () =>
-  page('This is a sample link', '', '<p>In a test or preview of a broadcast, the unsubscribe link comes here. In the real emails it unsubscribes the person it was sent to.</p>')
+const samplePage = (locale: Locale) => {
+  const t = translator(locale)
+  return page(locale, t('This is a sample link'), '', `<p>${escapeHtml(t('In a test or preview of a broadcast, the unsubscribe link comes here. In the real emails it unsubscribes the person it was sent to.'))}</p>`)
+}
 
 // Whose list a token is on, for the page's wording.
 const brandOf = async (db: ReturnType<typeof getDb>, token: string) => {
@@ -46,21 +49,26 @@ export const publicRoutes = new Hono<AppEnv>()
   // directly (RFC 8058) — does it. Link scanners that follow every URL in an
   // email therefore unsubscribe nobody.
   .get('/u/:token', async (c) => {
+    const locale = localeOf(c)
+    const t = translator(locale)
     const token = c.req.param('token')
-    if (token === SAMPLE_TOKEN) return c.html(samplePage())
-    if (!TOKEN.test(token)) return c.html(page('This link is not valid', '', '<p>It may have been cut off. Try the link in a more recent email.</p>'), 400)
+    if (token === SAMPLE_TOKEN) return c.html(samplePage(locale))
+    if (!TOKEN.test(token)) return c.html(page(locale, t('This link is not valid'), '', `<p>${escapeHtml(t('It may have been cut off. Try the link in a more recent email.'))}</p>`), 400)
     const brand = await brandOf(getDb(c.env.DB), token)
     return c.html(
       page(
-        brand ? `Unsubscribe from ${brand}?` : 'Unsubscribe?',
+        locale,
+        brand ? t('Unsubscribe from {brand}?', { brand }) : t('Unsubscribe?'),
         brand,
-        `<p>You will not get these emails any more.</p><form method="post" action="/u/${token}"><button>Unsubscribe</button></form>`,
+        `<p>${escapeHtml(t('You will not get these emails any more.'))}</p><form method="post" action="/u/${token}"><button>${escapeHtml(t('Unsubscribe'))}</button></form>`,
       ),
     )
   })
   .post('/u/:token', async (c) => {
+    const locale = localeOf(c)
+    const t = translator(locale)
     const token = c.req.param('token')
-    if (token === SAMPLE_TOKEN) return c.html(samplePage())
+    if (token === SAMPLE_TOKEN) return c.html(samplePage(locale))
     const db = getDb(c.env.DB)
     let brand = ''
     if (TOKEN.test(token)) {
@@ -68,7 +76,8 @@ export const publicRoutes = new Hono<AppEnv>()
       await db.update(contact).set({ unsubscribed: true }).where(eq(contact.token, token))
     }
     // The same answer whether or not the token exists.
-    return c.html(page('You are unsubscribed', brand, `<p>Sorry to see you go. You will not hear from ${brand ? escapeHtml(brand) : 'us'} again.</p>`))
+    const sorry = brand ? t('Sorry to see you go. You will not hear from {brand} again.', { brand }) : t('Sorry to see you go. You will not hear from us again.')
+    return c.html(page(locale, t('You are unsubscribed'), brand, `<p>${escapeHtml(sorry)}</p>`))
   })
 
   // The warning page every web link in a received email goes through
@@ -80,7 +89,7 @@ export const publicRoutes = new Hono<AppEnv>()
     const text = c.req.query('text') ?? ''
     const url = webUrl(raw)
     const signed = !!url && !!c.env.ADMIN_PASSWORD && (await linkSigned(c.env.ADMIN_PASSWORD, raw, text, c.req.query('sig') ?? ''))
-    return c.html(leavePage(url, text, signed), url ? 200 : 400, {
+    return c.html(leavePage(url, text, signed, localeOf(c)), url ? 200 : 400, {
       'Cache-Control': 'no-store',
       'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
       'Referrer-Policy': 'no-referrer',
@@ -113,7 +122,11 @@ export const publicRoutes = new Hono<AppEnv>()
   // let a big download resume.
   .get('/f/:token/:name?', async (c) => {
     const token = c.req.param('token')
-    const gone = () => c.html(page('This file is not available', '', '<p>It may have been removed. Ask whoever sent you the link for a new one.</p>'), 404)
+    const gone = () => {
+      const locale = localeOf(c)
+      const t = translator(locale)
+      return c.html(page(locale, t('This file is not available'), '', `<p>${escapeHtml(t('It may have been removed. Ask whoever sent you the link for a new one.'))}</p>`), 404)
+    }
     const bucket = c.env.BUCKET
     if (!/^[0-9a-f]{40}$/.test(token) || !bucket) return gone()
     const db = getDb(c.env.DB)

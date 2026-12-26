@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react'
 import { fmtFull, type Session } from '../hooks'
 import { DeliveryBadge } from './ui'
 import classes from '../dashboard.module.css'
+import { t } from '../i18n'
 
 export type MailView = {
   id: number
@@ -100,7 +101,7 @@ export function HtmlFrame({ src, html, remoteImages = false }: { src?: string; h
       ref={frame}
       onLoad={ready}
       className={classes.frame}
-      title="Email content"
+      title={t('Email content')}
       sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
       referrerPolicy="no-referrer"
       src={src}
@@ -119,7 +120,7 @@ function ReceivedHtml({ id, inline }: { id: number; inline: boolean }) {
   if (!shown) {
     return (
       <Button variant="subtle" size="compact-sm" onClick={() => setShown(true)} w="fit-content">
-        Show HTML version
+        {t('Show HTML version')}
       </Button>
     )
   }
@@ -127,11 +128,11 @@ function ReceivedHtml({ id, inline }: { id: number; inline: boolean }) {
     <Stack gap={6}>
       <Group gap="sm">
         <Text size="xs" c="dimmed">
-          HTML version{images ? ' (remote images loaded)' : ' (remote images blocked)'}
+          {images ? t('HTML version (remote images loaded)') : t('HTML version (remote images blocked)')}
         </Text>
         {!images && (
           <Button variant="subtle" size="compact-xs" onClick={() => setImages(true)}>
-            Load remote images
+            {t('Load remote images')}
           </Button>
         )}
       </Group>
@@ -145,7 +146,7 @@ export function MailCard({ mail, collapse = false }: { mail: MailView; collapse?
   const [collapsed, setCollapsed] = useState(long)
   const out = mail.direction === 'out'
   const who = out
-    ? `${mail.mailbox || 'Me'} → ${mail.toAddrs.join(', ')}${mail.ccAddrs.length ? ` (cc ${mail.ccAddrs.join(', ')})` : ''}`
+    ? `${mail.mailbox || t('Me')} → ${mail.toAddrs.join(', ')}${mail.ccAddrs.length ? ` (cc ${mail.ccAddrs.join(', ')})` : ''}`
     : `${mail.fromAddr} → ${mail.mailbox}`
 
   return (
@@ -171,13 +172,13 @@ export function MailCard({ mail, collapse = false }: { mail: MailView; collapse?
       </Group>
       <Stack gap="xs">
         {mail.text && (
-          <pre className={`${classes.body} ${collapsed ? classes.collapsed : ''}`} onClick={() => setCollapsed(false)} title={collapsed ? 'Click to expand' : undefined}>
+          <pre className={`${classes.body} ${collapsed ? classes.collapsed : ''}`} onClick={() => setCollapsed(false)} title={collapsed ? t('Click to expand') : undefined}>
             {mail.text}
           </pre>
         )}
         {!mail.text && !mail.hasHtml && (
           <Text size="sm" c="dimmed">
-            (no body)
+            {t('(no body)')}
           </Text>
         )}
         {mail.hasHtml && <ReceivedHtml id={mail.id} inline={!mail.text} />}
@@ -193,10 +194,10 @@ export function MailCard({ mail, collapse = false }: { mail: MailView; collapse?
                 variant="default"
                 // Sent as a download link rather than attached.
                 leftSection={a.link ? <IconLink size={12} /> : <IconPaperclip size={12} />}
-                title={a.link ? `Sent as a link: ${a.link}` : undefined}
+                title={a.link ? t('Sent as a link: {link}', { link: a.link }) : undefined}
                 style={{ cursor: 'pointer', textTransform: 'none' }}
               >
-                {a.filename || 'attachment'} ({formatSize(a.size)})
+                {a.filename || t('attachment')} ({formatSize(a.size)})
               </Badge>
             ))}
           </Group>
@@ -219,17 +220,17 @@ export function MailBody({ mail }: { mail: MailView }) {
             {html && !images && (
               <>
                 <Text size="xs" c="dimmed">
-                  Remote images are blocked.
+                  {t('Remote images are blocked.')}
                 </Text>
                 <Button variant="subtle" size="compact-xs" onClick={() => setImages(true)}>
-                  Load images
+                  {t('Load images')}
                 </Button>
               </>
             )}
           </Group>
           {mail.text && (
             <Button variant="subtle" color="gray" size="compact-xs" onClick={() => setHtml(!html)}>
-              {html ? 'Plain text' : 'HTML version'}
+              {html ? t('Plain text') : t('HTML version')}
             </Button>
           )}
         </Group>
@@ -240,7 +241,7 @@ export function MailBody({ mail }: { mail: MailView }) {
         <pre className={classes.body}>{mail.text}</pre>
       ) : (
         <Text size="sm" c="dimmed">
-          (no body)
+          {t('(no body)')}
         </Text>
       )}
       {mail.attachments.length > 0 && <AttachmentList mail={mail} />}
@@ -260,10 +261,10 @@ function AttachmentList({ mail }: { mail: MailView }) {
           rel="noopener"
           variant="default"
           leftSection={a.link ? <IconLink size={12} /> : <IconPaperclip size={12} />}
-          title={a.link ? `Sent as a link: ${a.link}` : undefined}
+          title={a.link ? t('Sent as a link: {link}', { link: a.link }) : undefined}
           style={{ cursor: 'pointer', textTransform: 'none' }}
         >
-          {a.filename || 'attachment'} ({formatSize(a.size)})
+          {a.filename || t('attachment')} ({formatSize(a.size)})
         </Badge>
       ))}
     </Group>
@@ -280,7 +281,7 @@ export function FromSelect({
   mailboxes,
   value,
   onChange,
-  label = 'From',
+  label = t('From'),
   ...rest
 }: {
   mailboxes: Mailboxes
@@ -293,12 +294,12 @@ export function FromSelect({
   return (
     <Select
       label={label ?? undefined}
-      aria-label="From"
+      aria-label={t('From')}
       data={mailboxes.map((m) => ({ value: m.address, label: senderLabel(m) }))}
       value={value || null}
       onChange={(v) => v && onChange(v)}
       allowDeselect={false}
-      placeholder="Add a mailbox first"
+      placeholder={t('Add a mailbox first')}
       {...rest}
     />
   )
@@ -312,11 +313,11 @@ export function NoEmailHint({ mailto }: { mailto?: string }) {
   return (
     <Box>
       <Text size="sm" c="dimmed" mb="xs">
-        Sending is not set up (no send_email binding named EMAIL). Reply from your mail app instead.
+        {t('Sending is not set up (no send_email binding named EMAIL). Reply from your mail app instead.')}
       </Text>
       {mailto && (
         <Anchor href={mailto} size="sm">
-          Reply in your mail app →
+          {t('Reply in your mail app')} →
         </Anchor>
       )}
     </Box>
